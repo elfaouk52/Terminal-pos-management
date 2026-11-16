@@ -1,0 +1,8 @@
+node_modules/
+dist/
+lambda/
+*.zip
+!tests/fixtures/*.xlsx
+outputs.json
+.env*
+SHA256SUMS
