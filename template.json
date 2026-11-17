@@ -429,6 +429,24 @@
           "openid"
         ]
       }
+    },
+    "DeviceManagers": {
+      "Type": "AWS::Cognito::UserPoolGroup",
+      "Properties": {
+        "UserPoolId": {
+          "Ref": "Pool"
+        },
+        "GroupName": "DeviceManagers"
+      }
+    },
+    "OperationsManagers": {
+      "Type": "AWS::Cognito::UserPoolGroup",
+      "Properties": {
+        "UserPoolId": {
+          "Ref": "Pool"
+        },
+        "GroupName": "OperationsManagers"
+      }
     }
   },
   "Outputs": {
