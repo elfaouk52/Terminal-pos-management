@@ -5,7 +5,7 @@ const condition={charger:true,screen:'Good',damage:''};
 const intake={type:'intake',rows:[{tid:'001',serial:'S001',model:'N950'}],bank:'SNB',warehouse:'Main warehouse',condition,note:'DELIVERY-01'};
 const action=(s:any,a:string,extra:any={})=>applyCommand(s,{type:'action',ids:[s.devices[0].id],action:a,condition,note:'RECEIPT-01',...extra},'tester');
 test('full lifecycle preserves TID and complete replacement history',()=>{
- let s=applyCommand(emptyState(),intake,'tester');s=applyCommand(s,{type:'settings',kind:'reps',name:'Rep 1',region:'Central'},'tester');s=applyCommand(s,{type:'settings',kind:'reps',name:'Rep 2',region:'Western'},'tester');
+ let s=applyCommand(emptyState(),intake,'tester');s=applyCommand(s,{type:'settings',kind:'reps',name:'Rep 1',region:'Central',code:'R001',phone:'0500000001',city:'Riyadh'},'tester');s=applyCommand(s,{type:'settings',kind:'reps',name:'Rep 2',region:'Western',code:'R002',phone:'0500000002',city:'Jeddah'},'tester');
  s=action(s,'assign',{rep:s.reps[0].id});s=action(s,'warehouse',{warehouse:'Main warehouse'});s=action(s,'assign',{rep:s.reps[1].id});
  s=action(s,'maintenance',{condition:{charger:false,screen:'Broken',damage:'Cracked panel'}});s=action(s,'repair',{serial:'S002',warehouse:'Main warehouse'});
  assert.equal(s.devices[0].tid,'001');assert.deepEqual(s.devices[0].serials,['S001','S002']);assert.equal(s.events[0].before?.serial,'S001');assert.equal(s.events[0].before?.condition.screen,'Broken');
@@ -23,3 +23,4 @@ test('failed bulk operations cannot partly mutate original records',()=>{
 test('same serial can return from maintenance, no duplicated serial history',()=>{
  let s=applyCommand(emptyState(),intake,'tester');s=action(s,'maintenance');s=action(s,'repair',{warehouse:'Main warehouse',serial:'S001'});assert.equal(s.devices[0].serials.length,1);
 });
+
