@@ -48,3 +48,19 @@ Each representative must have:
 - Run appropriate tests before submitting changes.
 - Create a Pull Request for review.
 - Never deploy directly to production.
+
+## Codex / Work / owner responsibilities
+- Codex implements an authorized issue in one isolated branch and opens a PR.
+- Work reviews acceptance criteria against the exact PR head SHA and evidence.
+- Neither tool may treat its own GitHub identity, a successful check, a Work
+  review, or the owner's plan approval as authorization to merge or deploy.
+- The owner explicitly approves a named PR and SHA for merge; production release
+  needs a separate approval naming the source SHA and artifact digest.
+- A new commit requires a new Work review and renewed approval for that revision.
+- Read docs/DEVELOPMENT_PROCESS.md and use the PR template.
+- Never enable auto-merge, dispatch a deployment, run AWS setup/invitation scripts,
+  or change cloud/repository settings without explicit approval for that action.
+- Before merging any PR, complete issue #3's CI-only transition. Until it is merged
+  and legacy runs are retired, even a documentation merge can trigger AWS updates.
+- Do not merge PR #1 as written: its immediate custody changes conflict with the
+  pending-until-approved rule. Correct it through issue #7.
