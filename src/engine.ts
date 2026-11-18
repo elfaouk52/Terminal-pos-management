@@ -19,11 +19,11 @@ function execute(source:State,c:any,actor:string):State{
  const log=(action:string,before:Device|null,after:Device,note:string)=>s.events.unshift({id:crypto.randomUUID(),batch,at:now,actor,action,device:after.id,tid:after.tid,note,before:before?structuredClone(before):null,after:structuredClone(after)});
  if(c.type==='settings'){
   const name=str(c.name);must(name,'Name is required');
-  if(c.kind==='reps'){must(s.regions.includes(c.region),'Select a valid region');must(!s.reps.some(r=>r.name.toLowerCase()===name.toLowerCase()),'Representative already exists');const code=str(c.code||'',50),phone=str(c.phone||'',30),city=str(c.city||'',100);
+  if(c.kind==='reps'){const existing=c.editId?s.reps.find(r=>r.id===c.editId):undefined;if(c.editId)must(existing,'Representative not found');must(s.regions.includes(c.region),'Select a valid region');must(!s.reps.some(r=>r.id!==existing?.id&&r.name.toLowerCase()===name.toLowerCase()),'Representative already exists');const code=str(c.code||'',50),phone=str(c.phone||'',30),city=str(c.city||'',100);
    must(code&&phone&&city,'Representative code, phone and city are required');
    must(/^[+0-9() -]{7,30}$/.test(phone),'Enter a valid phone number');
-   must(!s.reps.some(r=>r.code?.toLowerCase()===code.toLowerCase()),'Representative code already exists');
-   s.reps.push({id:crypto.randomUUID(),name,region:c.region,code,phone,city});}
+   must(!s.reps.some(r=>r.id!==existing?.id&&r.code?.toLowerCase()===code.toLowerCase()),'Representative code already exists');
+   const updated:Rep={id:existing?.id||crypto.randomUUID(),name,region:c.region,code,phone,city};if(existing){const before=structuredClone(existing);Object.assign(existing,updated);for(const d of s.devices.filter(d=>d.rep===existing.id)){log('Representative updated',d,d,'Representative profile updated');s.events[0].repBefore=before;s.events[0].repAfter=structuredClone(updated);}}else s.reps.push(updated);}
   else {must(['regions','banks','warehouses'].includes(c.kind),'Invalid category');const list=s[c.kind as 'regions'];must(!list.includes(name),'Name already exists');list.push(name)}
   return s;
  }
@@ -78,7 +78,7 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
  const manager=isManager(identity);
  if(c.type==='settings'){
   must(manager||canEdit,'Editing requires an authorized account');
-  return execute(source,c,identity!.name);
+  const next=execute(source,c,identity!.name);for(const event of next.events.slice(0,next.events.length-source.events.length)){event.actorId=identity!.id;if(manager)event.actorRole=identity.role;}return next;
  }
  must(manager,'A device manager or operations manager must perform this operation');
  const s=structuredClone(source);s.requests??=[];
