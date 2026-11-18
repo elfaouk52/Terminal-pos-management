@@ -31,11 +31,11 @@ Each representative must have:
 - City
 
 ## Roles and Approvals
-- Support Device Manager and Operations Manager roles.
+- The designated verified owner manages user access. Support Device Manager, Finance Manager and Operations Manager roles.
 - Critical actions initiated by one manager require
-  approval from the other manager.
+  approval from a different user with the Finance Manager or Operations Manager role.
 - A manager cannot approve their own request.
-- Pending actions must be visibly marked in red.
+- Mark pending actions yellow, approved actions green and rejected actions red across the entire action. Reviewers can decide individual devices or a full batch.
 - Pending actions must not change confirmed inventory
   custody before final approval.
 - Log approval, rejection and all relevant changes.
@@ -48,3 +48,4 @@ Each representative must have:
 - Run appropriate tests before submitting changes.
 - Create a Pull Request for review.
 - Never deploy directly to production.
+

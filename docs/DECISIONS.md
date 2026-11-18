@@ -12,8 +12,9 @@
 - Warehouse return required before reassignment.
 
 ### Permissions
-- Device Manager and Operations Manager.
-- Mutual approval for critical custody operations.
+- The designated owner manages invitations, unique operator codes and roles.
+- A distinct finance or operations manager approves custody changes per device. Partial batch decisions only affect selected items.
+- A replacement serial stays attached to the same terminal ID and its prior serial remains in history.
 
 ### Deployment
 - GitHub repository is the source of truth.
@@ -31,3 +32,4 @@ Record future decisions with:
 - Decision
 - Reason
 - Approved by
+

@@ -196,7 +196,10 @@
           "IdToken": "minutes"
         },
         "EnableTokenRevocation": true,
-        "PreventUserExistenceErrors": "ENABLED"
+        "PreventUserExistenceErrors": "ENABLED",
+        "WriteAttributes": [
+          "name"
+        ]
       }
     },
     "Admins": {
@@ -279,6 +282,19 @@
                       "Arn"
                     ]
                   }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "cognito-idp:AdminGetUser",
+                    "cognito-idp:AdminCreateUser"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Pool",
+                      "Arn"
+                    ]
+                  }
                 }
               ]
             }
@@ -323,6 +339,9 @@
             },
             "AUTH_DOMAIN": {
               "Fn::Sub": "https://${Domain}.auth.${AWS::Region}.amazoncognito.com"
+            },
+            "USER_POOL_ID": {
+              "Ref": "Pool"
             }
           }
         }
