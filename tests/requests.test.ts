@@ -25,14 +25,14 @@ test('pending assignment, rejection and reload preserve confirmed custody',()=>{
 test('self, same-role, missing and invalid identity cannot decide or mutate',()=>{
  const p=run(emptyState(),intake);
  assert.throws(()=>decide(p,'approve','',dm),/own request/);
- assert.throws(()=>decide(p,'approve','',{...dm,id:'another'}),/other manager/);
+ assert.throws(()=>decide(p,'approve','',{...dm,id:'another'}),/finance or operations/);
  assert.throws(()=>decide(p,'approve','',{...om,id:dm.id}),/own request/);
  assert.throws(()=>applyCommand(emptyState(),intake,'actor'),/manager/);
  assert.throws(()=>run(emptyState(),intake,{...dm,role:'Admins' as any}),/manager/);
  assert.throws(()=>run(emptyState(),intake,{...dm,role:null,canEdit:true}),/manager/);
 });
-test('either manager can initiate but only opposite role can approve',()=>{
- const p=run(emptyState(),intake,om);assert.equal(decide(p,'approve','',dm).devices.length,1);
+test('operations requests can be reviewed by a distinct finance manager',()=>{
+ const p=run(emptyState(),intake,om);assert.equal(decide(p,'approve','',{...dm,role:'FinanceManagers'}).devices.length,1);
 });
 test('direct transfer and reassignment before approved warehouse return are blocked',()=>{
  let s=stock();s=decide(run(s,move(s,'assign',{rep:s.reps[0].id})));
@@ -84,4 +84,47 @@ test('API failed storage write confirms neither approval nor inventory update',a
  const p=run(emptyState(),intake);const store={read:async()=>({document:{revision:1,state:p},etag:'one'}),write:async()=>{throw Error('offline')}};
  const r=await handleState(event('om','OperationsManagers',1,{type:'approve',requestId:p.requests![0].id}),store);
  assert.equal(r.statusCode,503);assert.equal(p.devices.length,0);assert.equal(p.requests![0].status,'pending');
+});
+
+test('partial decisions preserve remaining reservations and per-device authenticated audit',()=>{
+ const maker={...dm,code:'M01'},finance:Identity={id:'finance',code:'F01',name:'Finance',role:'FinanceManagers'};
+ const batch={...intake,rows:[...intake.rows,{tid:'002',serial:'S002',model:'N950'}]};
+ let s=run(emptyState(),batch,maker);
+ const requestId=s.requests![0].id;
+ const [first,second]=s.requests![0].changes.map(ch=>ch.after.id);
+ const partial=run(s,{type:'approve',selections:[{requestId,deviceIds:[first]}]},finance);
+ assert.equal(partial.devices.length,1);assert.equal(partial.devices[0].id,first);
+ assert.equal(partial.requests![0].status,'pending');assert.equal(partial.events[0].actorCode,'F01');
+ assert.throws(()=>run(partial,{type:'approve',requestId,deviceIds:[first]},finance),/decided/);
+ s=run(partial,{type:'reject',requestId,deviceIds:[second],reason:'Damaged'},om);
+ assert.equal(s.requests![0].status,'mixed');assert.deepEqual(s.devices,partial.devices);
+ assert.equal(s.requests![0].changes.find(ch=>ch.after.id===first)?.decision?.actorCode,'F01');
+ assert.equal(s.events.filter(e=>e.phase==='requested')[0].actorCode,'M01');
+});
+
+test('unknown barcode replacement is coupled to the movement and TID remains immutable',()=>{
+ const s=stock(),d=s.devices[0];
+ const proposed=run(s,move(s,'maintenance',{replacements:[{id:d.id,tid:d.tid,serial:'SCANNED-01'}]}));
+ assert.deepEqual(proposed.devices,s.devices);
+ assert.deepEqual(decide(proposed,'reject','Wrong scanner entry').devices,s.devices);
+ const accepted=decide(proposed);
+ assert.equal(accepted.devices[0].tid,d.tid);assert.equal(accepted.devices[0].serial,'SCANNED-01');
+ assert.equal(accepted.devices[0].status,'maintenance');assert.deepEqual(accepted.devices[0].serials,[d.serial,'SCANNED-01']);
+ assert.throws(()=>run(s,move(s,'maintenance',{replacements:[{id:d.id,tid:'wrong',serial:'SCANNED-01'}]})),/TID/);
+ assert.throws(()=>run(s,{...intake,bank:'Al Rajhi',rows:[{...intake.rows[0],serial:'new'}]}),/TID already/);
+});
+
+test('scan batch and multiple request decisions are atomic across all selected work',()=>{
+ const s=stock(),d=s.devices[0];
+ const secondIntake={...intake,rows:[{tid:'extra',serial:'extra',model:'N950'}]};
+ const batch=run(s,{type:'scanBatch',commands:[secondIntake,move(s,'maintenance')]});
+ assert.deepEqual(batch.devices,s.devices);
+ const requests=batch.requests!.filter(r=>r.status==='pending');
+ assert.equal(requests.length,2);
+ const selections=requests.map(r=>({requestId:r.id,deviceIds:r.changes.map(ch=>ch.after.id)}));
+ assert.throws(()=>run(batch,{type:'approve',selections:[selections[0],{requestId:'absent',deviceIds:['x']}]},om),/not found/);
+ assert.deepEqual(batch.devices,s.devices);
+ const after=run(batch,{type:'approve',selections},om);
+ assert.equal(after.devices.length,2);assert.equal(after.devices.find(x=>x.id===d.id)?.status,'maintenance');
+ assert.equal(after.requests!.filter(r=>r.status==='pending').length,0);
 });

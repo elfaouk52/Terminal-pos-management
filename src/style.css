@@ -10,3 +10,8 @@
 .approval{padding:10px 12px;margin-top:10px;border-radius:8px;font-size:12px}.approval small{display:block;margin:5px 0}.approval.pending{color:#9f1239;background:#fff1f2;border:1px solid #fda4af}.approval.approved{color:#166534;background:#f0fdf4;border:1px solid #86efac}.pendingmark{color:#be123c!important;font-weight:700}.approval button{margin-top:5px}button:disabled{opacity:.5;cursor:not-allowed}
 
 .requestcard{margin:16px;padding:18px;border-radius:10px;overflow-wrap:anywhere}.requestcard.pending{border-left:4px solid #c53636}.requestcard.rejected{border-left:4px solid #a75d12}.requestcard.approved{border-left:4px solid #168478}.requestcard label{display:block;margin:12px 0}.requestcard textarea{display:block;width:100%;min-height:70px}.requestcard button{margin-right:8px}.requestcard small{display:block;margin:5px 0}
+
+.requestcard.approval.pending,.approval.pending,.approval-indicator.pending,.pendingmark{color:#674900;background:#fff3c4;border-color:#c58c00}
+.requestcard.approval.approved,.approval.approved,.approval-indicator.approved{color:#145630;background:#e1f6e8;border-color:#248448}
+.requestcard.approval.rejected,.approval.rejected,.event.rejected,.detailevent.rejected,.approval-row.rejected>td,.approval-indicator.rejected{color:#791a1a;background:#ffe0df;border-color:#bd3939}
+.approval-indicator{display:block;padding:2px 5px;width:fit-content;border-radius:3px}
