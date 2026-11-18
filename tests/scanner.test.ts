@@ -19,3 +19,13 @@ test('mixed bank receipt produces one atomic command for new intake and matched 
  const rows=[{serial:'newserial',tid:'0001',model:''},{serial:'additional',tid:'0002',model:'N910'}];
  const command=scannerCommand(state,rows,{...options,mode:'intake',action:'inspect'});assert.equal(command.type,'scanBatch');assert.equal(command.commands[0].rows[0].tid,'0002');assert.equal(command.commands[1].replacements[0].tid,'0001');
 });
+test('mixed assign batch registers a new serial with the same movement as known devices',()=>{
+ const rows=[{serial:'old',tid:'',model:''},{serial:'added',tid:'0004',model:'N950',resolution:'register' as const}];
+ for(const action of ['assign','maintenance','terminate']){
+  const cmd=scannerCommand(state,rows,{...options,action});
+  assert.equal(cmd.commands[0].action,action);assert.equal(cmd.commands[1].action,action);
+  assert.equal(cmd.commands[0].rows[0].serial,'added');assert.deepEqual(cmd.commands[1].ids,['device']);
+ }
+ assert.throws(()=>scannerCommand(state,[{...rows[1],tid:'0001'}],options),/already has TID/);
+ assert.throws(()=>scannerCommand(state,[{...rows[1],resolution:'link'}],options),/matching bank/);
+});

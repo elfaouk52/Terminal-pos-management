@@ -22,10 +22,20 @@ export function movementRows(s:State,location:(d:Device)=>string){
   return [e.at,e.tid,e.action,e.phase||(e.repAfter?'profile':'legacy'),e.before?.serial,e.after.serial,e.before?location(e.before):'Bank',location(e.after),e.note,e.actor,e.actorId,e.actorRole,e.requestId,requestStatus(s,e),request?.actor,decision?.actor,decision?.role,decision?.at,decision?.reason,e.repBefore?JSON.stringify(e.repBefore):'',e.repAfter?JSON.stringify(e.repAfter):'',e.actorCode,request?.actorCode,decision?.actorCode];
  })];
 }
+const categories=[['all','All types'],['maintenance','Maintenance'],['update','Device update'],['assign','Assign to representative'],['terminate','Return to bank'],['warehouse','Warehouse return'],['intake','Bank intake'],['other','Other']];
+export function requestKind(command:CustodyRequest['command']){
+ const action=command.action;
+ if(['maintenance','repair','repairFailed'].includes(action))return 'maintenance';
+ if(action==='inspect')return 'update';
+ if(['assign','warehouse','terminate'].includes(action))return action;
+ return command.type==='intake'?'intake':'other';
+}
 type PanelProps={requests:CustodyRequest[];filter?:string;identity:Identity|null;busy:boolean;location:(d:Device)=>string;decide:(command:any)=>unknown;viewDevice:(id:string)=>void};
 export default function RequestPanel({requests,filter='all',identity,busy,location,decide,viewDevice}:PanelProps){
  const [selected,setSelected]=useState<string[]>([]),[reason,setReason]=useState('');
- const rows=requests.flatMap(r=>r.changes.filter(c=>filter==='all'||itemStatus(r,c)===filter).map(c=>({r,c,key:r.id+'/'+c.after.id,status:itemStatus(r,c)})));
+ const [kind,setKind]=useState('all');
+ const byStatus=requests.flatMap(r=>r.changes.filter(c=>filter==='all'||itemStatus(r,c)===filter).map(c=>({r,c,key:r.id+'/'+c.after.id,status:itemStatus(r,c)})));
+ const rows=byStatus.filter(row=>kind==='all'||requestKind(row.r.command)===kind);
  const eligible=rows.filter(({r,status})=>status==='pending'&&canDecide(r,identity));
  const chosen=eligible.filter(x=>selected.includes(x.key));
  async function submit(type:'approve'|'reject'){
@@ -34,7 +44,7 @@ export default function RequestPanel({requests,filter='all',identity,busy,locati
   const selections=Array.from(grouped,([requestId,deviceIds])=>({requestId,deviceIds}));
   if(await decide({type,selections,reason})){setSelected([]);setReason('')}
  }
- return <div className="timeline">{eligible.length>0&&<section className="requestcard">
+ return <div className="timeline"><div className="kind-filters" role="group" aria-label="Request type">{categories.map(([id,label])=><button key={id} aria-pressed={kind===id} onClick={()=>{setKind(id);setSelected([])}}>{label} ({byStatus.filter(row=>id==='all'||requestKind(row.r.command)===id).length})</button>)}</div>{eligible.length>0&&<section className="requestcard">
  <label><input type="checkbox" disabled={busy} checked={chosen.length===eligible.length} onChange={e=>setSelected(e.target.checked?eligible.map(row=>row.key):[])}/> Select all eligible devices ({eligible.length})</label>
  <label>Decision note (required for rejection)<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
  <button disabled={busy||!chosen.length} onClick={()=>submit('approve')}>Approve and apply ({chosen.length})</button>
@@ -42,7 +52,7 @@ export default function RequestPanel({requests,filter='all',identity,busy,locati
  </section>}
  {rows.map(({r,c,key,status})=>{const decision=c.decision??r.decision;return <article className={'requestcard approval '+status} key={key}>
  {status==='pending'&&canDecide(r,identity)&&<label><input type="checkbox" disabled={busy} checked={selected.includes(key)} onChange={e=>setSelected(e.target.checked?[...selected,key]:selected.filter(id=>id!==key))}/> Select {c.after.tid}</label>}
- <h3>{r.command.type==='intake'?'Bank intake':actions[r.command.action]} · {status}</h3>
+ <h3>{r.command.type==='intake'?(r.command.action?'Bank intake · '+actions[r.command.action]:'Bank intake'):actions[r.command.action]} · {status}</h3>
  <p>Requested by {r.actor} · {r.actorCode||'Code not recorded'} · {fmt(r.at)}</p>
  <button className="textbutton" onClick={()=>viewDevice(c.after.id)}>{c.after.tid}</button> · {c.before?location(c.before):'New intake'} → {location(c.after)}
  <small>Serial: {c.after.serial} · Screen: {c.after.condition.screen} · Charger: {c.after.condition.charger?'Included':'Missing'}</small><p>{r.command.note}</p>
