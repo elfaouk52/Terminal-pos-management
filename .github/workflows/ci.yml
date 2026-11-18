@@ -10,7 +10,10 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  AWS_EC2_METADATA_DISABLED: 'true'
 
 jobs:
   verify:
@@ -24,6 +27,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - run: node scripts/assert-ci-isolation.mjs
       - run: npm ci --ignore-scripts
       - run: node --test tests/ci-policy.test.mjs
       - run: npm run check

@@ -21,6 +21,14 @@ authorize a merge or production release. Plan approval does not authorize either
 
 Use Node.js 22: `npm ci --ignore-scripts`, `node --test tests/ci-policy.test.mjs`, `npm run check`, `npm test`, `npm run build`.
 
+CI additionally sets `AWS_EC2_METADATA_DISABLED=true` and runs
+`node scripts/assert-ci-isolation.mjs` before installation. The guard rejects AWS
+and OIDC credential sources without using them. A local workstation with an AWS
+profile is expected to fail this guard; its isolated test fixtures demonstrate
+both acceptance and rejection. `npm test` includes event simulations with local
+npm/AWS stubs, alongside the existing application tests. No live AWS access is
+needed for verification.
+
 Includes XLSX/CSV upload, import preview, leading-zero preservation, duplicate checks, and comma/tab-separated paste fixes. Maximum 200 devices per import.
 
 ## Infrastructure and recovery
