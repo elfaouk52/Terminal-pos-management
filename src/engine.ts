@@ -1,5 +1,6 @@
 export type Condition={charger:boolean;screen:string;damage:string};
-export type Device={id:string;tid:string;serial:string;model:string;bank:string;warehouse:string;rep:string;status:string;condition:Condition;archived:boolean;created:string;updated:string;serials:string[]};
+export type ServiceRecord={status:'open'|'unrepaired'|'repaired';sentAt?:string;dueDate?:string;resolvedAt?:string;note?:string};
+export type Device={service?:ServiceRecord;id:string;tid:string;serial:string;model:string;bank:string;warehouse:string;rep:string;status:string;condition:Condition;archived:boolean;created:string;updated:string;serials:string[]};
 export type Rep={id:string;name:string;region:string;code?:string;phone?:string;city?:string};
 export type ManagerRole='DeviceManagers'|'OperationsManagers'|'FinanceManagers'|'Owner';
 export type Identity={id:string;name:string;code?:string;role:ManagerRole|null;canEdit?:boolean};
@@ -12,10 +13,20 @@ export type CustodyRequest={id:string;at:string;actor:string;actorId:string;acto
 export type State={devices:Device[];events:Event[];reps:Rep[];regions:string[];banks:string[];warehouses:string[];requests?:CustodyRequest[]};
 export const emptyState=():State=>({devices:[],events:[],reps:[],regions:['Central','Western','Eastern','Southern','Northern'],banks:['SNB','Al Rajhi'],warehouses:['Main warehouse']});
 export const labels:Record<string,string>={warehouse:'In warehouse',assigned:'With representative',maintenance:'Under maintenance',terminated:'Terminated'};
-export const actions:Record<string,string>={assign:'Assign from warehouse',warehouse:'Return to warehouse',maintenance:'Send to maintenance',repair:'Receive from maintenance',terminate:'Return to bank',inspect:'Update condition',archive:'Move to trash',restore:'Restore device'};
+export const actions:Record<string,string>={assign:'Assign from warehouse',warehouse:'Return to warehouse',maintenance:'Send to maintenance',repair:'Receive from maintenance',repairFailed:'Record unsuccessful repair',terminate:'Return to bank',inspect:'Update condition',archive:'Move to trash',restore:'Restore device'};
 function must(v:any,msg:string):asserts v {if(!v)throw Error(msg)}
 function str(v:any,max=150){must(typeof v==='string','Invalid text field');must(v.length<=max,'Text is too long');return v.trim()}
 function condition(v:any):Condition{must(v&&typeof v.charger==='boolean','Record charger status');must(['Good','Cracked','Broken'].includes(v.screen),'Select screen condition');return {charger:v.charger,screen:v.screen,damage:str(v.damage,1000)}}
+export function isMaintenanceOverdue(device:Device,today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())){
+ return device.status==='maintenance'&&!!device.service?.dueDate&&device.service.dueDate<today;
+}
+function beginService(now:string,dueDate:unknown,note:string):ServiceRecord{
+ if(!dueDate)return {status:'open',sentAt:now,note};
+ must(typeof dueDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(dueDate),'Enter a valid expected return date');
+ const date=new Date(dueDate+'T00:00:00Z');
+ must(!Number.isNaN(date.valueOf())&&date.toISOString().slice(0,10)===dueDate,'Enter a valid expected return date');
+ return {status:'open',sentAt:now,dueDate,note};
+}
 function execute(source:State,c:any,actor:string):State{
  const s=structuredClone(source),now=new Date().toISOString(),batch=crypto.randomUUID();
  const log=(action:string,before:Device|null,after:Device,note:string)=>s.events.unshift({id:crypto.randomUUID(),batch,at:now,actor,action,device:after.id,tid:after.tid,note,before:before?structuredClone(before):null,after:structuredClone(after)});
@@ -33,7 +44,15 @@ function execute(source:State,c:any,actor:string):State{
   must(Array.isArray(c.rows)&&c.rows.length>0&&c.rows.length<=200,'Enter 1–200 devices per intake');must(s.devices.length+c.rows.length<=5000,'Workspace limit: 5,000 device records');
   must(s.banks.includes(c.bank)&&s.warehouses.includes(c.warehouse),'Select bank and warehouse');const cond=condition(c.condition),note=str(c.note||'',1500);
   for(const [index,row] of c.rows.entries()){for(const key of ['tid','serial','model'])must(typeof row?.[key]==='string'&&row[key].trim(),`Row ${index+1}: ${key.toUpperCase()} is required.`);const tid=str(row.tid),serial=str(row.serial),model=str(row.model);must(tid&&serial&&model,'TID, serial and model are required');must(!s.devices.some(d=>d.tid.toLowerCase()===tid.toLowerCase()),'TID already exists: '+tid);must(!s.devices.some(d=>d.serial.toLowerCase()===serial.toLowerCase()),'Serial already exists: '+serial);
-   const d:Device={id:crypto.randomUUID(),tid,serial,model,bank:c.bank,warehouse:c.warehouse,rep:'',status:'warehouse',condition:c.conditions?.[serial]?condition(c.conditions[serial]):cond,archived:false,created:now,updated:now,serials:[serial]};s.devices.push(d);log('Bank intake',null,d,note);
+   const d:Device={id:crypto.randomUUID(),tid,serial,model,bank:c.bank,warehouse:c.warehouse,rep:'',status:'warehouse',condition:c.conditions?.[serial]?condition(c.conditions[serial]):cond,archived:false,created:now,updated:now,serials:[serial]};if(c.action){
+    must(['assign','maintenance','terminate'].includes(c.action),'Invalid movement for new intake');
+    must(note,'A movement reference or note is required');
+    if(c.action==='assign'){must(s.reps.some(r=>r.id===c.rep),'Select representative');d.status='assigned';d.rep=c.rep;}
+    if(c.action==='maintenance'){d.status='maintenance';d.service=beginService(now,c.dueDate,note);}
+    if(c.action==='terminate')d.status='terminated';
+    d.warehouse='';
+   }
+   s.devices.push(d);log(c.action?'Bank intake + '+actions[c.action]:'Bank intake',null,d,note);
   }return s;
  }
  must(c.type==='action'&&Object.keys(actions).includes(c.action),'Invalid operation');must(Array.isArray(c.ids)&&c.ids.length>0&&c.ids.length<=200&&new Set(c.ids).size===c.ids.length,'Select 1–200 unique devices');
@@ -47,10 +66,19 @@ function execute(source:State,c:any,actor:string):State{
   if(!['archive','restore'].includes(c.action))must(d.status!=='terminated','Terminated devices cannot be moved');
   if(c.action==='assign'){must(d.status==='warehouse','Return the device to the warehouse before assigning it to a representative');must(s.reps.some(r=>r.id===c.rep),'Select representative');must(c.rep!==d.rep,'Device is already with this representative');d.rep=c.rep;d.warehouse='';d.status='assigned';}
   if(c.action==='warehouse'){must(d.status==='assigned','Only assigned devices can be returned; use Receive from maintenance for repairs');must(s.warehouses.includes(c.warehouse),'Select warehouse');d.status='warehouse';d.rep='';d.warehouse=c.warehouse;}
-  if(c.action==='maintenance'){must(['warehouse','assigned'].includes(d.status),'Device is already under maintenance');d.status='maintenance';d.rep='';d.warehouse='';}
+  if(c.action==='maintenance'){must(['warehouse','assigned'].includes(d.status),'Device is already under maintenance');d.status='maintenance';d.rep='';d.warehouse='';d.service=beginService(now,c.dueDate,note);}
+  if(c.action==='repairFailed'){
+   must(d.status==='maintenance','Device must be under maintenance');
+   d.service={...d.service,status:'unrepaired',note};
+  }
   if(c.action==='repair'){
    must(d.status==='maintenance','Device must be under maintenance');must(s.warehouses.includes(c.warehouse),'Select warehouse');
-   d.status='warehouse';d.warehouse=c.warehouse;d.rep='';
+   d.status='warehouse';d.warehouse=c.warehouse;d.rep='';d.service={...d.service,status:'repaired',resolvedAt:now,note};
+  }
+  if(c.dueDate && (c.action==='inspect'||c.action==='repairFailed')){
+   must(d.status==='maintenance','Follow-up dates are available for maintenance devices only');
+   const date=beginService(now,c.dueDate,note).dueDate;
+   d.service={status:'open',...d.service,dueDate:date,note};
   }
   const replacement=replacements.find(r=>r.id===id);
   if(replacement)must(typeof replacement.tid==='string'&&lower(replacement.tid.trim())===lower(d.tid),'Replacement TID does not match inventory');
@@ -78,14 +106,14 @@ const lower=(value:string)=>value.toLowerCase();
 // Keep only validated business fields. Never persist actor, role or proposed state
 // received from a client as authority for approval.
 function commandData(c:any){
- if(c.type==='intake')return {type:c.type,rows:c.rows?.map((r:any)=>({tid:r?.tid,serial:r?.serial,model:r?.model})),bank:c.bank,warehouse:c.warehouse,condition:c.condition,conditions:c.conditions,note:c.note||''};
- return {type:c.type,action:c.action,ids:c.ids,replacements:c.replacements,rep:c.rep,warehouse:c.warehouse,serial:c.serial,condition:c.condition,conditions:c.conditions,note:c.note||''};
+ if(c.type==='intake')return {type:c.type,action:c.action,rep:c.rep,dueDate:c.dueDate,rows:c.rows?.map((r:any)=>({tid:r?.tid,serial:r?.serial,model:r?.model})),bank:c.bank,warehouse:c.warehouse,condition:c.condition,conditions:c.conditions,note:c.note||''};
+ return {type:c.type,action:c.action,dueDate:c.dueDate,ids:c.ids,replacements:c.replacements,rep:c.rep,warehouse:c.warehouse,serial:c.serial,condition:c.condition,conditions:c.conditions,note:c.note||''};
 }
 function audit(s:State,r:CustodyRequest,phase:'requested'|'approved'|'rejected',identity:Identity&{role:ManagerRole},reason:string){
  const at=new Date().toISOString();
  for(const change of r.changes){
   s.events.unshift({id:crypto.randomUUID(),batch:r.id,requestId:r.id,at,actor:identity.name,actorId:identity.id,actorCode:identity.code||identity.id,actorRole:identity.role,
-   action:`${phase}: ${r.command.type==='intake'?'Bank intake':actions[r.command.action]}`,phase,device:change.after.id,tid:change.after.tid,
+   action:`${phase}: ${r.command.type==='intake'?(r.command.action?'Bank intake + '+actions[r.command.action]:'Bank intake'):actions[r.command.action]}`,phase,device:change.after.id,tid:change.after.tid,
    note:reason,before:structuredClone(change.before),after:structuredClone(phase==='approved'?s.devices.find(d=>d.id===change.after.id)!:change.after)});
  }
 }
@@ -143,6 +171,8 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
    }
    execute(s,command,identity.name);
    for(const ch of selected){const d=structuredClone(ch.after);d.updated=new Date().toISOString();
+    if(d.service && r.command.action==='maintenance')d.service.sentAt=d.updated;
+    if(d.service && r.command.action==='repair')d.service.resolvedAt=d.updated;
     const index=s.devices.findIndex(x=>x.id===d.id);if(index<0)s.devices.push(d);else s.devices[index]=d;
    }
   }

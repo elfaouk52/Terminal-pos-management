@@ -15,3 +15,5 @@
 .requestcard.approval.approved,.approval.approved,.approval-indicator.approved{color:#145630;background:#e1f6e8;border-color:#248448}
 .requestcard.approval.rejected,.approval.rejected,.event.rejected,.detailevent.rejected,.approval-row.rejected>td,.approval-indicator.rejected{color:#791a1a;background:#ffe0df;border-color:#bd3939}
 .approval-indicator{display:block;padding:2px 5px;width:fit-content;border-radius:3px}
+
+.kind-filters{display:flex;flex-wrap:wrap;gap:8px;padding:16px}.kind-filters button{min-height:42px}.kind-filters button[aria-pressed=true]{background:#135f52;color:#fff;border-color:#135f52}
