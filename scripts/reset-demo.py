@@ -117,6 +117,7 @@ def preview(aws, doc, etag, version):
     owner = aws.owner()
     clean(doc, owner)
     return {"format":1,"scope":aws.scope,"owner":owner,"etag":etag,"version":version,
+            "stateDigest":hashlib.sha256(encode(doc)).hexdigest(),
             "counts":{k:len(doc["state"].get(k,[])) for k in LISTS},"profiles":len(doc.get("users",[])),
             "subjects":aws.targets(owner)}
 
@@ -132,6 +133,10 @@ def apply(aws, plan):
         if marker["status"] == "completed":
             return "Already completed. No writes."
         require(marker["status"] == "running", "Unknown reset state")
+        prior = {k:v for k,v in doc.items() if k != "maintenanceReset"}
+        prior["revision"] -= 1
+        require(hashlib.sha256(encode(prior)).hexdigest() == plan["stateDigest"],
+                "Inventory changed during maintenance. Preserved it; investigate before continuing.")
     else:
         require(plan == preview(aws,doc,etag,version), "Snapshot changed; generate a new preview")
         marker = {"status":"running","plan":digest,"previousVersion":version}

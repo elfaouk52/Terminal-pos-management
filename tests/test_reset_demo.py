@@ -78,6 +78,19 @@ class DemoResetTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             reset.preview(aws,*aws.read())
 
+    def test_out_of_band_inventory_change_during_interruption_is_preserved(self):
+        aws = Fake()
+        plan = reset.preview(aws,*aws.read())
+        aws.interrupt = True
+        with self.assertRaises(RuntimeError):
+            reset.apply(aws,plan)
+        aws.doc["state"]["devices"].append("new-during-maintenance")
+        before = set(aws.users)
+        with self.assertRaises(ValueError):
+            reset.apply(aws,plan)
+        self.assertEqual(aws.users,before)
+        self.assertIn("new-during-maintenance",aws.doc["state"]["devices"])
+
     def test_refuses_unknown_schema_and_forged_delete_list_before_lock(self):
         aws = Fake()
         plan = reset.preview(aws,*aws.read())
