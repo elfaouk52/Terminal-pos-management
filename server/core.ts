@@ -1,8 +1,9 @@
 import {emptyState,applyCommand} from '../src/engine';
 import {DirectoryProvider,Profile,ownerSubject,userChange,roles} from './directory';
+import {notifyReviewers, defaultMail} from './review-mail';
 export type Store={read:()=>Promise<{document:any;etag?:string}>;write:(document:any,etag?:string)=>Promise<void>};
 const result=(statusCode:number,value:any)=>({statusCode,headers:{'content-type':'application/json','cache-control':'no-store'},body:JSON.stringify(value)});
-export async function handleState(event:any,store:Store,provider?:DirectoryProvider){
+export async function handleState(event:any,store:Store,provider?:DirectoryProvider,mail=defaultMail){
  const claims=event.requestContext?.authorizer?.jwt?.claims;
  if(!claims?.sub||claims.token_use!=='access')return result(401,{error:'Sign in required'});
  const method=event.requestContext.http.method;
@@ -28,6 +29,10 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
  let body:any;try{body=JSON.parse(rawBody)}catch{return result(400,{error:'Invalid JSON'})}
  if(!Number.isSafeInteger(body?.revision)||body.revision!==doc.revision)return result(409,{error:'Workspace changed. Refresh and retry.'});
  const command=body.command;
+ if(command?.type==='notifyReviewers') {
+   const notice=await notifyReviewers({doc,etag:current.etag,store,identity,command,view,mail,context:event.requestContext});
+   return result(notice.status,notice.value);
+ }
  if(['addUser','editUser','inviteUser'].includes(command?.type)){
    if(!isOwner||!provider)return result(403,{error:'Only the owner can manage users.'});
    if(command.type==='inviteUser'){
