@@ -5,6 +5,7 @@ import {initialize} from './auth';
 import {Login} from './login';
 import {t,useLanguage} from './i18n';
 import './style.css';
+import './login.css';
 import './scanner-feedback.css';
 
 function App(){

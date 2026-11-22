@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useId,useState} from 'react';
 import {Challenge,changePassword,completeChallenge,forgotPassword,passwordRule,passwordSignIn,resetPassword,signIn} from './auth';
 import {setLanguage,t,useLanguage} from './i18n';
 
@@ -26,10 +26,31 @@ const ar:Record<string,string>={
  'Invalid sign-in session. Please sign in again.':'جلسة تسجيل الدخول غير صالحة. سجل الدخول مرة أخرى.',
  'Sign-in was not completed. Please retry.':'لم يكتمل تسجيل الدخول. حاول مجددًا.',
  'Failed to fetch':'تعذر الاتصال بخدمة المصادقة.',
+ 'Use your workspace email and password.':'أدخل بريد العمل وكلمة المرور.',
+ 'Enter your workspace email to receive a reset code.':'أدخل بريد العمل لإرسال رمز الاستعادة.',
+ 'Enter your verification code to continue.':'أدخل رمز التحقق للمتابعة.',
+ 'Signing in…':'جارٍ تسجيل الدخول…','Please wait…':'يرجى الانتظار…',
+ 'Show':'إظهار','Hide':'إخفاء',
+ 'Show password':'إظهار كلمة المرور','Hide password':'إخفاء كلمة المرور',
 };
 function useLabels(){const language=useLanguage();return (message:string)=>language==='ar'?(ar[message]||t(message)):message}
+function PasswordField({name,value,onChange,autocomplete,description}:{name:string;value:string;onChange:(value:string)=>void;autocomplete:'current-password'|'new-password';description?:string}){
+ const id=useId(),label=useLabels(),[visible,setVisible]=useState(false);
+ return <div className="auth-field">
+  <label htmlFor={id}>{name}</label>
+  <div className="auth-password">
+   <input id={id} required type={visible?'text':'password'} dir="ltr" autoComplete={autocomplete}
+    aria-describedby={description?id+'-help':undefined} value={value} onChange={event=>onChange(event.target.value)}/>
+   <button type="button" aria-controls={id} aria-pressed={visible}
+    aria-label={label(visible?'Hide password':'Show password')+': '+name}
+    onClick={()=>setVisible(!visible)}>{label(visible?'Hide':'Show')}</button>
+  </div>
+  {description&&<p id={id+'-help'} className="auth-hint">{description}</p>}
+ </div>
+}
 function Form({initial='login',onSigned,onClose,error=''}:{initial?:Mode;onSigned?:()=>void;onClose?:()=>void;error?:string}){
  const label=useLabels(),[mode,setMode]=useState<Mode>(initial),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[next,setNext]=useState(''),[confirmation,setConfirmation]=useState(''),[code,setCode]=useState(''),[challenge,setChallenge]=useState<Challenge|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(error);
+ const formId=useId();
  const setsPassword=['newPassword','reset','change'].includes(mode);
  function move(target:Mode){setMode(target);setPassword('');setNext('');setConfirmation('');setCode('');setMessage('')}
  function handleResult(value:Challenge|null){
@@ -49,26 +70,65 @@ function Form({initial='login',onSigned,onClose,error=''}:{initial?:Mode;onSigne
    }
   }catch(e:any){setMessage(e.message)}finally{setBusy(false)}
  }
- return <form onSubmit={submit}><h1>{label(heading[mode])}</h1>
- {['login','forgot','reset'].includes(mode)&&<label>{label('Email')}<input type="email" dir="ltr" autoComplete="username" required readOnly={mode==='reset'} value={email} onChange={e=>setEmail(e.target.value)}/></label>}
- {['login','change'].includes(mode)&&<label>{label(mode==='change'?'Current password':'Password')}<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>}
- {['reset','mfa'].includes(mode)&&<label>{label('Verification code')}<input required autoComplete="one-time-code" inputMode="numeric" value={code} onChange={e=>setCode(e.target.value)}/></label>}
- {setsPassword&&<><label>{label('New password')}<input required type="password" autoComplete="new-password" value={next} onChange={e=>setNext(e.target.value)}/><small>{label(passwordRule)}</small></label>
- <label>{label('Confirm new password')}<input required type="password" autoComplete="new-password" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label></>}
- {message&&<p role="status">{label(message)}</p>}
- <div className="modalfoot"><button type="submit" className="primary" disabled={busy}>{label(mode==='forgot'?'Send reset code':mode==='mfa'?'Verify':heading[mode])}</button>
- {mode==='login'&&<button type="button" disabled={busy} onClick={()=>move('forgot')}>{label('Forgot password')}</button>}
- {mode!=='login'&&mode!=='change'&&<button type="button" disabled={busy} onClick={()=>{setChallenge(null);move('login')}}>{label('Back to sign in')}</button>}
- {onClose&&<button type="button" disabled={busy} onClick={onClose}>{label('Cancel')}</button>}</div>
- {(mode==='login'||mode==='mfa')&&<button className="textbutton" type="button" disabled={busy} onClick={()=>signIn().catch(e=>setMessage(e.message))}>{label('Continue with hosted sign-in')}</button>}
+ const intro=mode==='login'?'Use your workspace email and password.':mode==='forgot'
+  ?'Enter your workspace email to receive a reset code.':mode==='mfa'?'Enter your verification code to continue.':'';
+ const primary=busy?(mode==='login'?'Signing in…':'Please wait…'):mode==='forgot'?'Send reset code':mode==='mfa'?'Verify':heading[mode];
+ const statusMessage=['Enter the recovery code sent to your registered contact.','Password updated. Sign in with your new password.','Password changed.'].includes(message);
+ return <form className="auth-form" onSubmit={submit} aria-labelledby={formId+'-title'} aria-busy={busy}>
+  <div className="auth-form-heading">
+   <h1 id={formId+'-title'}>{label(heading[mode])}</h1>
+   {intro&&<p>{label(intro)}</p>}
+  </div>
+  {message&&<p className={'auth-message'+(statusMessage?' auth-message-info':'')} role={statusMessage?'status':'alert'}>{label(message)}</p>}
+  <fieldset className="auth-fields" disabled={busy}>
+   {['login','forgot','reset'].includes(mode)&&<div className="auth-field">
+    <label htmlFor={formId+'-email'}>{label('Email')}</label>
+    <input id={formId+'-email'} name="username" type="email" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false}
+     required readOnly={mode==='reset'} value={email} onChange={event=>setEmail(event.target.value)}/>
+   </div>}
+   {['login','change'].includes(mode)&&<PasswordField key={mode+'-password'} name={label(mode==='change'?'Current password':'Password')}
+    value={password} onChange={setPassword} autocomplete="current-password"/>}
+   {['reset','mfa'].includes(mode)&&<div className="auth-field">
+    <label htmlFor={formId+'-code'}>{label('Verification code')}</label>
+    <input id={formId+'-code'} required dir="ltr" autoComplete="one-time-code" inputMode="numeric"
+     value={code} onChange={event=>setCode(event.target.value)}/>
+   </div>}
+   {setsPassword&&<>
+    <PasswordField key={mode+'-new'} name={label('New password')} value={next} onChange={setNext}
+     autocomplete="new-password" description={label(passwordRule)}/>
+    <PasswordField key={mode+'-confirm'} name={label('Confirm new password')} value={confirmation}
+     onChange={setConfirmation} autocomplete="new-password"/>
+   </>}
+  </fieldset>
+  <div className="auth-actions">
+   <button type="submit" className="primary auth-submit" disabled={busy}>{label(primary)}</button>
+   {mode==='login'&&<button className="auth-link" type="button" disabled={busy} onClick={()=>move('forgot')}>{label('Forgot password')}</button>}
+   {mode!=='login'&&mode!=='change'&&<button className="auth-link" type="button" disabled={busy}
+    onClick={()=>{setChallenge(null);move('login')}}>{label('Back to sign in')}</button>}
+   {onClose&&<button type="button" disabled={busy} onClick={onClose}>{label('Cancel')}</button>}
+  </div>
+  {(mode==='login'||mode==='mfa')&&<div className="auth-alternative">
+   <button className="auth-link" type="button" disabled={busy} onClick={()=>signIn().catch(e=>setMessage(e.message))}>
+    {label('Continue with hosted sign-in')}
+   </button>
+  </div>}
  </form>
 }
+
 export function ChangePasswordButton(){
  const [open,setOpen]=useState(false),label=useLabels();
- return <><button onClick={()=>setOpen(true)}>{label('Change password')}</button>{open&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label={label('Change password')}><Form initial="change" onClose={()=>setOpen(false)}/></section></div>}</>
+ return <><button onClick={()=>setOpen(true)}>{label('Change password')}</button>{open&&<div className="overlay"><section className="modal auth-dialog" role="dialog" aria-modal="true" aria-label={label('Change password')}><Form initial="change" onClose={()=>setOpen(false)}/></section></div>}</>
 }
 export function Login({onSigned,error}:{onSigned:()=>void;error:string}){
  const language=useLanguage(),label=useLabels();
- return <div dir={language==='ar'?'rtl':'ltr'}><header className="topbar"><strong>{label('Arrab Terminal Operations')}</strong><button onClick={()=>setLanguage(language==='ar'?'en':'ar')}>{language==='ar'?'English':'العربية'}</button></header>
- <main className="panel" style={{maxWidth:500,margin:'8vh auto',padding:28}}><Form onSigned={onSigned} error={error}/></main></div>
+ return <div className="auth-page" dir={language==='ar'?'rtl':'ltr'}>
+  <header className="auth-header">
+   <div className="auth-brand"><span className="auth-brand-mark" aria-hidden="true">{language==='ar'?'ع':'A'}</span>
+    <strong>{label('Arrab Terminal Operations')}</strong>
+   </div>
+   <button type="button" className="auth-language" lang={language==='ar'?'en':'ar'}
+    onClick={()=>setLanguage(language==='ar'?'en':'ar')}>{language==='ar'?'English':'العربية'}</button>
+  </header>
+  <main className="auth-main"><section className="auth-card"><Form onSigned={onSigned} error={error}/></section></main>
+ </div>
 }
