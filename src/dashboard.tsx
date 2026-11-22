@@ -31,7 +31,8 @@ export default function Dashboard(){
    if(value.state)setData(value.state);
    if(Number.isSafeInteger(value.revision))setRevision(value.revision);
    const email=value.reviewEmail;
-   setEmailResult({status:email?.status||'unknown',href:email?.href?.startsWith('mailto:')?email.href:undefined});
+   const draft=email?.mailto??email?.href;
+   setEmailResult({status:email?.status||'unknown',href:typeof draft==='string'&&draft.startsWith('mailto:')?draft:undefined});
   }catch{setEmailResult({status:'unknown'})}finally{setBusy(false)}
  }
  const [requestFilter,setRequestFilter]=useState('pending'),[editRep,setEditRep]=useState('');
