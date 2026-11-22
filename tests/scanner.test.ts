@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {addScans,matchScan,scannerCommand} from '../src/scanner';
+import {addScans,matchScan,scannerCommand,scanSummary} from '../src/scanner';
 import {Device,emptyState} from '../src/engine';
 const device:Device={id:'device',tid:'0001',serial:'old',bank:'SNB',model:'N950',warehouse:'Main warehouse',status:'warehouse',rep:'',condition:{charger:false,screen:'Cracked',damage:'chip'},created:'',updated:'',serials:['old'],archived:false};
 const state={...emptyState(),devices:[device]};
@@ -28,4 +28,13 @@ test('mixed assign batch registers a new serial with the same movement as known 
  }
  assert.throws(()=>scannerCommand(state,[{...rows[1],tid:'0001'}],options),/already has TID/);
  assert.throws(()=>scannerCommand(state,[{...rows[1],resolution:'link'}],options),/matching bank/);
+});
+
+test('Assign counts current matches only and requires TID lookup for historical serials',()=>{
+ const devices=[{...device,serial:'current',serials:['previous','current']}];
+ const rows=addScans([],'CURRENT\nprevious\nnew\ncurrent');
+ const summary=scanSummary(devices,rows);
+ assert.equal(summary.knownCount,1);
+ assert.deepEqual(summary.unknown.map(row=>row.serial),['previous','new']);
+ assert.equal(matchScan(devices,summary.unknown[0],'SNB'),undefined);
 });
