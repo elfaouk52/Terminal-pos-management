@@ -131,7 +131,7 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
           ['unrepaired','Still faulty',current.filter(d=>d.service?.status==='unrepaired').length],
           ['repaired','Repair returns',history.length],
         ].map(([id,title,count])=><button key={id} className={filter===id?'primary':''} aria-pressed={filter===id}
-          onClick={()=>{setFilter(String(id));setEditing('');setPage(0)}}>{t(title)} ({count})</button>)}
+          onClick={()=>{setFilter(String(id));setEditing('');setPage(0)}}>{t(String(title))} ({count})</button>)}
       </div>
       <div className="toolbar"><input aria-label={t("Search maintenance")} placeholder={t("Search TID, serial, model or bank")} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
         <select aria-label={t("Maintenance approval status")} value={approval} onChange={e=>{setApproval(e.target.value);setPage(0)}}>

@@ -6,6 +6,8 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+  "In maintenance": "قيد الصيانة",
+  "Repair returns": "الأجهزة المستلمة من الصيانة",
   "Demo updated — no company records changed": "تم تحديث السجلات التجريبية دون تعديل بيانات الشركة.",
   "Saved to your workspace": "تم الحفظ في مساحة العمل.",
   "A device manager or operations manager is required.": "يلزم دور مدير الأجهزة أو مدير العمليات.",
