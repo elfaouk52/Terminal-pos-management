@@ -1,4 +1,4 @@
-import {t} from './i18n';
+import {t,translateMessage} from './i18n';
 import React,{useRef,useState} from 'react';
 
 export type ReviewEmail={status:'sent'|'draft'|'unknown';mailto?:string};
@@ -21,7 +21,7 @@ export default function ReviewNotification({requestIds,send,onClose}:Props){
  {result?.status==='sent'&&<p role="status">{t("Review email sent.")}</p>}
  {result?.status==='draft'&&<p>{t("Your review email is ready to send.")} {result.mailto?.startsWith('mailto:')&&<a href={result.mailto}>{t("Open email app")}</a>}</p>}
  {result?.status==='unknown'&&<p role="status">{t("Email delivery could not be confirmed. Your requests are saved.")}</p>}
- {error&&<p role="alert">{t(error)}</p>}
+ {error&&<p role="alert">{translateMessage(error)}</p>}
  </div><div className="modalfoot"><button disabled={busy} onClick={onClose}>{result||error?t('Close'):t('Not now')}</button>
  {!result&&!error&&<button className="primary" disabled={busy} onClick={notify}>{busy?t('Sending…'):t('Email reviewers')}</button>}</div>
  </section></div>
