@@ -25,5 +25,48 @@ export async function userChange(users:Profile[], command:any, provider:Director
   if(command.type!=='addUser' || current)throw Error('Account already managed or invalid operation.');
   const account = await provider.lookup(email) || await provider.create(email);
   if(!account.sub || account.email.toLowerCase()!==email || users.some(u=>u.sub===account.sub))throw Error('Account identity conflict.');
-  return {profile:{sub:account.sub,code:'USR-'+account.sub,email,name,role:command.role},invite:account.status==='FORCE_CHANGE_PASSWORD'};
+  return {profile:{sub:account.sub,code:'',email,name,role:command.role},invite:account.status==='FORCE_CHANGE_PASSWORD'};
+}
+
+export type Language='ar'|'en';
+type AccountPreference={sub:string;code:string;language?:Language};
+
+// Allocate on a private copy. The caller commits the registry with the document ETag.
+export function prepareAccounts(source:any, ownerSub:string|null, activeSub:string){
+  const accounts:AccountPreference[]=(source.accountPreferences||[]).map(a=>({...a}));
+  const profiles:Profile[]=(source.users||[]).map(u=>({...u}));
+  const bySubject=new Map(accounts.map(account=>[account.sub,account]));
+  const used=new Set<string>();
+  let sequence=Number.isSafeInteger(source.accountCodeSequence)?Math.max(0,source.accountCodeSequence):0;
+  let changed=false;
+  function reserve(code:string|undefined){
+    if(!code||!/^TA\d{3,}$/.test(code)||used.has(code))return false;
+    sequence=Math.max(sequence,Number(code.slice(2)));
+    used.add(code);return true;
+  }
+  function issue(){
+    const next=sequence+1;
+    if(!Number.isSafeInteger(next))throw Error('Account code sequence exhausted.');
+    sequence=next;changed=true;
+    const code='TA'+String(next).padStart(3,'0');
+    used.add(code);return code;
+  }
+  for(const account of accounts)if(!reserve(account.code)){account.code='';changed=true;}
+  for(const profile of profiles)if(!bySubject.has(profile.sub)&&reserve(profile.code)){
+    const entry={sub:profile.sub,code:profile.code};
+    accounts.push(entry);bySubject.set(profile.sub,entry);changed=true;
+  }
+  function ensure(sub:string){
+    let account=bySubject.get(sub);
+    if(!account){account={sub,code:issue()};accounts.push(account);bySubject.set(sub,account);}
+    if(!account.code)account.code=issue();
+    return account;
+  }
+  if(ownerSub)ensure(ownerSub);
+  for(const profile of profiles){
+    const entry=ensure(profile.sub);
+    if(profile.code!==entry.code){profile.code=entry.code;changed=true;}
+  }
+  const active=ensure(activeSub);
+  return {active,profiles,ensure,get changed(){return changed;},snapshot(){return {accountPreferences:accounts,accountCodeSequence:sequence,users:profiles};}};
 }
