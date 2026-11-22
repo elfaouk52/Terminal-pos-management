@@ -1,4 +1,4 @@
-import {t} from './i18n';
+import {t,workspaceLocale} from './i18n';
 import React, {useState} from 'react';
 import {Condition, Device, Event, State, isMaintenanceOverdue} from './engine';
 import {itemStatus} from './requests';
@@ -65,12 +65,12 @@ function FollowUp({device,warehouses,busy,submit,cancel}: {
         </select></label>
         {action==='repair' ? <>
           <label>{t("Receiving warehouse")}<select required value={warehouse} onChange={e=>setWarehouse(e.target.value)}>
-            {warehouses.map(w=><option key={w}>{w}</option>)}
+            {warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}
           </select></label>
           <label>{t("Returned serial")}<input required maxLength={150} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
         </> : <label>{t("Expected return date")}<input type="date" required={action==='inspect'} value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
-        <label>{t("Screen")}<select value={condition.screen} onChange={e=>setCondition({...condition,screen:e.target.value})}>
-          {['Good','Cracked','Broken'].map(s=><option key={s}>{s}</option>)}
+        <label>{t("Screen")}<select value={t(condition.screen)} onChange={e=>setCondition({...condition,screen:e.target.value})}>
+          {['Good','Cracked','Broken'].map(s=><option key={s} value={s}>{t(s)}</option>)}
         </select></label>
         <label>{t("Charger")}<select value={condition.charger?'included':'missing'} onChange={e=>setCondition({...condition,charger:e.target.value==='included'})}>
           <option value="included">{t("Included")}</option><option value="missing">{t("Missing")}</option>
@@ -88,7 +88,7 @@ function FollowUp({device,warehouses,busy,submit,cancel}: {
 }
 
 function formatDay(value?:string) {
-  return value ? new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',dateStyle:'medium'}).format(new Date(value)) : '—';
+  return value ? new Intl.DateTimeFormat(workspaceLocale(),{timeZone:'Asia/Riyadh',dateStyle:'medium'}).format(new Date(value)) : '—';
 }
 
 export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props) {
@@ -131,11 +131,11 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
           ['unrepaired','Still faulty',current.filter(d=>d.service?.status==='unrepaired').length],
           ['repaired','Repair returns',history.length],
         ].map(([id,title,count])=><button key={id} className={filter===id?'primary':''} aria-pressed={filter===id}
-          onClick={()=>{setFilter(String(id));setEditing('');setPage(0)}}>{title} ({count})</button>)}
+          onClick={()=>{setFilter(String(id));setEditing('');setPage(0)}}>{t(String(title))} ({count})</button>)}
       </div>
       <div className="toolbar"><input aria-label={t("Search maintenance")} placeholder={t("Search TID, serial, model or bank")} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
         <select aria-label={t("Maintenance approval status")} value={approval} onChange={e=>{setApproval(e.target.value);setPage(0)}}>
-          <option value="all">{t("All approval statuses")}</option>{['pending','approved','rejected'].map(s=><option key={s}>{s}</option>)}
+          <option value="all">{t("All approval statuses")}</option>{['pending','approved','rejected'].map(s=><option key={s} value={s}>{t(s)}</option>)}
         </select>
       </div>
       <div className="tablewrap"><table><thead><tr><th>{t("Terminal / serial")}</th><th>{t("Service status")}</th>
@@ -143,8 +143,8 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
         <tbody>{rows.slice(visiblePage*size,(visiblePage+1)*size).map(row=><tr key={row.key}>
           <td><button className="textbutton mono" onClick={()=>viewDevice(row.device.id)}>{row.device.tid}</button><small>{row.device.serial}</small></td>
           <td><b>{t(statusLabels[row.status])}</b>{row.overdue&&<small style={{color:'#9a3412'}}>{t("Overdue")}</small>}</td>
-          <td>{formatDay(row.date)}</td><td>{row.device.service?.dueDate || 'Not recorded'}</td>
-          <td>{row.device.condition.screen} {t("screen")}<small>{row.device.condition.charger?t('Charger included'):t('Charger missing')} {row.device.condition.damage}</small></td>
+          <td>{formatDay(row.date)}</td><td>{row.device.service?.dueDate || t('Not recorded')}</td>
+          <td>{t(row.device.condition.screen)} {t("screen")}<small>{row.device.condition.charger?t('Charger included'):t('Charger missing')} {row.device.condition.damage}</small></td>
           <td>{row.note || '—'}</td><td><span className={'approval-indicator '+(row.decision||'')}>{row.decision||'—'}</span></td>
           <td>{filter!=='repaired'&&canEdit&&<button disabled={busy||pending.has(row.device.id)} onClick={()=>setEditing(row.device.id)}>{t("Update service")}</button>}</td>
         </tr>)}</tbody>

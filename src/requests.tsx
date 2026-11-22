@@ -1,7 +1,7 @@
-import {t} from './i18n';
+import {t,workspaceLocale} from './i18n';
 import React,{useState} from 'react';
 import {CustodyRequest,Device,Event,Identity,State,actions} from './engine';
-const fmt=(value:string)=>new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'});
+const fmt=(value:string)=>new Date(value).toLocaleString(workspaceLocale(),{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'});
 type Change=CustodyRequest['changes'][number];
 export const itemStatus=(r:CustodyRequest,c:Change)=>c.status??r.status;
 export function canDecide(r:CustodyRequest,identity:Identity|null){
@@ -45,7 +45,7 @@ export default function RequestPanel({requests,filter='all',identity,busy,locati
   const selections=Array.from(grouped,([requestId,deviceIds])=>({requestId,deviceIds}));
   if(await decide({type,selections,reason})){setSelected([]);setReason('')}
  }
- return <div className="timeline"><div className="kind-filters" role="group" aria-label={t("Request type")}>{categories.map(([id,label])=><button key={id} aria-pressed={kind===id} onClick={()=>{setKind(id);setSelected([])}}>{label} ({byStatus.filter(row=>id==='all'||requestKind(row.r.command)===id).length})</button>)}</div>{eligible.length>0&&<section className="requestcard">
+ return <div className="timeline"><div className="kind-filters" role="group" aria-label={t("Request type")}>{categories.map(([id,label])=><button key={id} aria-pressed={kind===id} onClick={()=>{setKind(id);setSelected([])}}>{t(label)} ({byStatus.filter(row=>id==='all'||requestKind(row.r.command)===id).length})</button>)}</div>{eligible.length>0&&<section className="requestcard">
  <label><input type="checkbox" disabled={busy} checked={chosen.length===eligible.length} onChange={e=>setSelected(e.target.checked?eligible.map(row=>row.key):[])}/> {t("Select all eligible devices (")}{eligible.length})</label>
  <label>{t("Decision note (required for rejection)")}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
  <button disabled={busy||!chosen.length} onClick={()=>submit('approve')}>{t("Approve and apply (")}{chosen.length})</button>
@@ -53,11 +53,11 @@ export default function RequestPanel({requests,filter='all',identity,busy,locati
  </section>}
  {rows.map(({r,c,key,status})=>{const decision=c.decision??r.decision;return <article className={'requestcard approval '+status} key={key}>
  {status==='pending'&&canDecide(r,identity)&&<label><input type="checkbox" disabled={busy} checked={selected.includes(key)} onChange={e=>setSelected(e.target.checked?[...selected,key]:selected.filter(id=>id!==key))}/> {t("Select")} {c.after.tid}</label>}
- <h3>{r.command.type==='intake'?(r.command.action?'Bank intake · '+actions[r.command.action]:'Bank intake'):actions[r.command.action]} · {status}</h3>
- <p>{t("Requested by")} {r.actor} · {r.actorCode||'Code not recorded'} · {fmt(r.at)}</p>
+ <h3>{r.command.type==='intake'?(r.command.action?t('Bank intake')+' · '+t(actions[r.command.action]||''):t('Bank intake')):t(actions[r.command.action]||'')} · {t(status)}</h3>
+ <p>{t("Requested by")} {r.actor} · {r.actorCode||t('Code not recorded')} · {fmt(r.at)}</p>
  <button className="textbutton" onClick={()=>viewDevice(c.after.id)}>{c.after.tid}</button> · {c.before?location(c.before):t('New intake')} → {location(c.after)}
- <small>{t("Serial:")} {c.after.serial} {t("· Screen:")} {c.after.condition.screen} {t("· Charger:")} {c.after.condition.charger?t('Included'):t('Missing')}</small><p>{r.command.note}</p>
+ <small>{t("Serial:")} {c.after.serial} {t("· Screen:")} {t(c.after.condition.screen)} {t("· Charger:")} {c.after.condition.charger?t('Included'):t('Missing')}</small><p>{r.command.note}</p>
  {status==='pending'&&<span className="pendingmark">{t("● Awaiting Finance or Operations approval — confirmed custody unchanged")}</span>}
- {decision&&<p>{t("Decision:")} {decision.actor} · {decision.actorCode||'Code not recorded'} · {decision.role} · {fmt(decision.at)}<br/>{decision.reason}</p>}
+ {decision&&<p>{t("Decision:")} {decision.actor} · {decision.actorCode||t('Code not recorded')} · {t(decision.role)} · {fmt(decision.at)}<br/>{decision.reason}</p>}
  </article>})}{!rows.length&&<div className="empty">{t("No requests in this status")}</div>}</div>
 }
