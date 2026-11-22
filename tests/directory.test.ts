@@ -12,7 +12,7 @@ function fixture(){
  };
  const store={async read(){return {document:structuredClone(document),etag}},async write(next:any,expected:string){if(etag!==expected)throw {$metadata:{httpStatusCode:412}};document=next;etag=String(next.revision)}};
  const call=async(sub:string,command?:any,groups='Admins')=>{const res=await handleState({requestContext:{http:{method:command?'POST':'GET'},authorizer:{jwt:{claims:{token_use:'access',sub,username:ownerEmail,'cognito:groups':groups}}}},body:JSON.stringify({revision:document.revision,command})},store,provider);return {status:res.statusCode,...JSON.parse(res.body)}};
- return {call,provider,accounts,invitations:()=>invitations};
+ return {call,provider,accounts,invitations:()=>invitations,document:()=>document,seed:(value:any)=>{document=value;etag=String(value.revision)}};
 }
 const add={type:'addUser',name:'Finance approver',role:'FinanceManagers',email:'finance@example.com'};
 test('owner invitation binds unique subject code and immediate directory permissions',async()=>{
@@ -29,4 +29,62 @@ test('email failure preserves registered identity for safe resend',async()=>{
  const f=fixture();f.provider.invite=async()=>{throw Error('Delivery failure')};
  const a=await f.call('owner-sub',add);assert.match(a.message,/delivery failed/);assert.equal(a.users.length,1);
  let delivered=false;f.provider.invite=async()=>{delivered=true};const b=await f.call('owner-sub',{type:'inviteUser',sub:a.users[0].sub});assert.equal(b.status,200);assert.ok(delivered);
+});
+
+test('retrofit opaque account codes while retaining audit snapshots and compact identifiers',async()=>{
+ const f=fixture();
+ const state=initialDocument().state;
+ const audit={actorCode:'USR-old',actorId:'old'};
+ const users=[
+   {sub:'old',code:'USR-old',email:'old@example.com',name:'Old user',role:'Viewers'},
+   {sub:'existing',code:'TA009',email:'existing@example.com',name:'Existing user',role:'FinanceManagers'}
+ ];
+ f.seed({revision:4,state:{...state,events:[audit]},users});
+ const first=await f.call('owner-sub');
+ assert.equal(first.identity.code,'TA010');
+ assert.deepEqual(first.users.map((u:any)=>u.code),['TA011','TA009']);
+ assert.deepEqual(first.state.events,[audit]);
+ const second=await f.call('old',undefined,'');
+ assert.equal(second.identity.code,'TA011');assert.equal(second.revision,first.revision);
+});
+
+test('viewer and owner can save language independently; target subject cannot be supplied by client',async()=>{
+ const f=fixture();
+ const owner=await f.call('owner-sub');
+ assert.equal(owner.identity.code,'TA001');
+ const viewer=await f.call('guest',undefined,'Viewers');
+ assert.equal(viewer.identity.code,'TA002');
+ const changed=await f.call('guest',{type:'language',language:'ar'},'Viewers');
+ assert.equal(changed.status,200);assert.equal(changed.identity.preferredLanguage,'ar');
+ assert.equal((await f.call('guest',undefined,'Viewers')).identity.preferredLanguage,'ar');
+ assert.equal((await f.call('owner-sub')).identity.preferredLanguage,'en');
+ assert.equal((await f.call('guest',{type:'language',language:'en',sub:'owner-sub'},'Viewers')).status,400);
+ assert.equal((await f.call('guest',{type:'language',language:'de'},'Viewers')).status,400);
+ assert.equal((await f.call('owner-sub',{type:'language',language:'ar'})).identity.preferredLanguage,'ar');
+});
+
+test('simultaneous invitation writes never send before committing unique codes',async()=>{
+ const f=fixture();await f.call('owner-sub');
+ const first={...add,email:'a@example.com'},second={...add,email:'b@example.com'};
+ const responses=await Promise.all([f.call('owner-sub',first),f.call('owner-sub',second)]);
+ assert.deepEqual(responses.map(x=>x.status).sort(),[200,409]);assert.equal(f.invitations(),1);
+ const retry=await f.call('owner-sub',responses[0].status===409?first:second);
+ assert.deepEqual(retry.users.map((u:any)=>u.code).sort(),['TA002','TA003']);
+ assert.equal(f.invitations(),2);
+});
+
+test('concurrent first logins retry allocation against fresh revisions',async()=>{
+ const f=fixture();
+ const views=await Promise.all(['legacy1','legacy2','legacy3'].map(sub=>f.call(sub,undefined,'Viewers')));
+ assert.ok(views.every(v=>v.status===200));assert.equal(new Set(views.map(v=>v.identity.code)).size,3);
+ const owner=await f.call('owner-sub');assert.equal(owner.identity.code,'TA001');
+});
+
+test('directory-only mode blocks unknown legacy groups and permits the verified owner',async()=>{
+ const f=fixture();f.seed({...initialDocument(),directoryOnly:true});
+ assert.equal((await f.call('legacy',undefined,'Admins')).status,403);
+ assert.equal((await f.call('legacy',undefined,'OperationsManagers')).status,403);
+ assert.equal((await f.call('owner-sub',undefined,'')).status,200);
+ const saved=await f.call('owner-sub',add,'');
+ assert.equal((await f.call(saved.users[0].sub,undefined,'')).status,200);
 });

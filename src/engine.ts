@@ -1,3 +1,4 @@
+import {validateRepresentative} from './representative-import-data';
 export type Condition={charger:boolean;screen:string;damage:string};
 export type ServiceRecord={status:'open'|'unrepaired'|'repaired';sentAt?:string;dueDate?:string;resolvedAt?:string;note?:string};
 export type Device={service?:ServiceRecord;id:string;tid:string;serial:string;model:string;bank:string;warehouse:string;rep:string;status:string;condition:Condition;archived:boolean;created:string;updated:string;serials:string[]};
@@ -31,6 +32,16 @@ function execute(source:State,c:any,actor:string):State{
  const s=structuredClone(source),now=new Date().toISOString(),batch=crypto.randomUUID();
  const log=(action:string,before:Device|null,after:Device,note:string)=>s.events.unshift({id:crypto.randomUUID(),batch,at:now,actor,action,device:after.id,tid:after.tid,note,before:before?structuredClone(before):null,after:structuredClone(after)});
  if(c.type==='settings'){
+  if(c.kind==='repImport'){
+   must(Array.isArray(c.rows)&&c.rows.length>=1&&c.rows.length<=200,'Import 1–200 representatives per batch');
+   for(const [index,row] of c.rows.entries()){
+    try{
+     const values=validateRepresentative(row,s.reps,s.regions);
+     s.reps.push({id:crypto.randomUUID(),...values});
+    }catch(error){throw Error('Row '+(index+1)+': '+error.message)}
+   }
+   return s;
+  }
   const name=str(c.name);must(name,'Name is required');
   if(c.kind==='reps'){const existing=c.editId?s.reps.find(r=>r.id===c.editId):undefined;if(c.editId)must(existing,'Representative not found');must(s.regions.includes(c.region),'Select a valid region');must(!s.reps.some(r=>r.id!==existing?.id&&r.name.toLowerCase()===name.toLowerCase()),'Representative already exists');const code=str(c.code||'',50),phone=str(c.phone||'',30),city=str(c.city||'',100);
    must(code&&phone&&city,'Representative code, phone and city are required');
