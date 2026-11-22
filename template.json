@@ -7,6 +7,11 @@
     },
     "ArtifactKey": {
       "Type": "String"
+    },
+    "ReviewSenderEmail": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Optional SES-verified sender email in this region"
     }
   },
   "Resources": {
@@ -124,11 +129,11 @@
         ],
         "Policies": {
           "PasswordPolicy": {
-            "MinimumLength": 12,
-            "RequireLowercase": true,
-            "RequireUppercase": true,
+            "MinimumLength": 6,
+            "RequireLowercase": false,
+            "RequireUppercase": false,
             "RequireNumbers": true,
-            "RequireSymbols": true,
+            "RequireSymbols": false,
             "TemporaryPasswordValidityDays": 7
           }
         },
@@ -174,7 +179,8 @@
         ],
         "AllowedOAuthScopes": [
           "openid",
-          "email"
+          "email",
+          "aws.cognito.signin.user.admin"
         ],
         "SupportedIdentityProviders": [
           "COGNITO"
@@ -199,6 +205,11 @@
         "PreventUserExistenceErrors": "ENABLED",
         "WriteAttributes": [
           "name"
+        ],
+        "ExplicitAuthFlows": [
+          "ALLOW_USER_PASSWORD_AUTH",
+          "ALLOW_USER_SRP_AUTH",
+          "ALLOW_REFRESH_TOKEN_AUTH"
         ]
       }
     },
@@ -295,6 +306,28 @@
                       "Arn"
                     ]
                   }
+                },
+                {
+                  "Fn::If": [
+                    "HasReviewSender",
+                    {
+                      "Effect": "Allow",
+                      "Action": "ses:SendEmail",
+                      "Resource": {
+                        "Fn::Sub": "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
+                      },
+                      "Condition": {
+                        "StringEquals": {
+                          "ses:FromAddress": {
+                            "Ref": "ReviewSenderEmail"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "Ref": "AWS::NoValue"
+                    }
+                  ]
                 }
               ]
             }
@@ -342,6 +375,9 @@
             },
             "USER_POOL_ID": {
               "Ref": "Pool"
+            },
+            "REVIEW_SENDER": {
+              "Ref": "ReviewSenderEmail"
             }
           }
         }
@@ -426,7 +462,8 @@
           "Ref": "Authorizer"
         },
         "AuthorizationScopes": [
-          "openid"
+          "openid",
+          "aws.cognito.signin.user.admin"
         ]
       }
     },
@@ -445,7 +482,8 @@
           "Ref": "Authorizer"
         },
         "AuthorizationScopes": [
-          "openid"
+          "openid",
+          "aws.cognito.signin.user.admin"
         ]
       }
     }
@@ -470,6 +508,20 @@
       "Value": {
         "Ref": "Function"
       }
+    }
+  },
+  "Conditions": {
+    "HasReviewSender": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "ReviewSenderEmail"
+            },
+            ""
+          ]
+        }
+      ]
     }
   }
 }

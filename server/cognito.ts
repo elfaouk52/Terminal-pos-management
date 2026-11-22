@@ -12,6 +12,6 @@ function account(user:any){
 }
 export const cognito:DirectoryProvider={
  async lookup(email){try{return account(await send('AdminGetUserCommand',{Username:email}))}catch(e:any){if(e.name==='UserNotFoundException')return null;throw e}},
- async create(email){await send('AdminCreateUserCommand',{Username:email,MessageAction:'SUPPRESS',UserAttributes:[{Name:'email',Value:email}]});const result=await this.lookup(email);if(!result)throw Error('Account creation could not be verified.');return result},
+ async create(email){try{await send('AdminCreateUserCommand',{Username:email,MessageAction:'SUPPRESS',UserAttributes:[{Name:'email',Value:email}]});}catch(error:any){if(error.name!=='UsernameExistsException')throw error;}const result=await this.lookup(email);if(!result)throw Error('Account creation could not be verified.');return result},
  async invite(email){await send('AdminCreateUserCommand',{Username:email,MessageAction:'RESEND',DesiredDeliveryMediums:['EMAIL']})}
 };

@@ -1,3 +1,4 @@
+import {t} from './i18n';
 import React, {useState} from 'react';
 import {Condition, Device, Event, State, isMaintenanceOverdue} from './engine';
 import {itemStatus} from './requests';
@@ -54,33 +55,33 @@ function FollowUp({device,warehouses,busy,submit,cancel}: {
     if(await submit(command)) cancel();
   }
 
-  return <section className="panel"><div className="sectionhead"><h2>Service update · {device.tid}</h2></div>
+  return <section className="panel"><div className="sectionhead"><h2>{t("Service update ·")} {device.tid}</h2></div>
     <form onSubmit={onSubmit} style={{padding:'0 20px 20px'}}>
       <div className="formgrid">
-        <label>Service action<select value={action} onChange={e=>setAction(e.target.value as FollowUpAction)}>
-          <option value="repair">Receive repaired device</option>
-          <option value="repairFailed">Repair declined / still faulty</option>
-          <option value="inspect">Update follow-up date</option>
+        <label>{t("Service action")}<select value={action} onChange={e=>setAction(e.target.value as FollowUpAction)}>
+          <option value="repair">{t("Receive repaired device")}</option>
+          <option value="repairFailed">{t("Repair declined / still faulty")}</option>
+          <option value="inspect">{t("Update follow-up date")}</option>
         </select></label>
         {action==='repair' ? <>
-          <label>Receiving warehouse<select required value={warehouse} onChange={e=>setWarehouse(e.target.value)}>
+          <label>{t("Receiving warehouse")}<select required value={warehouse} onChange={e=>setWarehouse(e.target.value)}>
             {warehouses.map(w=><option key={w}>{w}</option>)}
           </select></label>
-          <label>Returned serial<input required maxLength={150} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
-        </> : <label>Expected return date<input type="date" required={action==='inspect'} value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
-        <label>Screen<select value={condition.screen} onChange={e=>setCondition({...condition,screen:e.target.value})}>
+          <label>{t("Returned serial")}<input required maxLength={150} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
+        </> : <label>{t("Expected return date")}<input type="date" required={action==='inspect'} value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
+        <label>{t("Screen")}<select value={condition.screen} onChange={e=>setCondition({...condition,screen:e.target.value})}>
           {['Good','Cracked','Broken'].map(s=><option key={s}>{s}</option>)}
         </select></label>
-        <label>Charger<select value={condition.charger?'included':'missing'} onChange={e=>setCondition({...condition,charger:e.target.value==='included'})}>
-          <option value="included">Included</option><option value="missing">Missing</option>
+        <label>{t("Charger")}<select value={condition.charger?'included':'missing'} onChange={e=>setCondition({...condition,charger:e.target.value==='included'})}>
+          <option value="included">{t("Included")}</option><option value="missing">{t("Missing")}</option>
         </select></label>
-        <label>Other damage<input maxLength={1000} value={condition.damage} onChange={e=>setCondition({...condition,damage:e.target.value})}/></label>
-        <label>{action==='repairFailed'?'Reason repair could not be completed':'Service note / reference'}
+        <label>{t("Other damage")}<input maxLength={1000} value={condition.damage} onChange={e=>setCondition({...condition,damage:e.target.value})}/></label>
+        <label>{action==='repairFailed'?t('Reason repair could not be completed'):t('Service note / reference')}
           <input required maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/>
         </label>
       </div>
-      <div className="modalfoot"><button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-        <button className="primary" disabled={busy||!note.trim()} type="submit">Submit for approval</button>
+      <div className="modalfoot"><button type="button" disabled={busy} onClick={cancel}>{t("Cancel")}</button>
+        <button className="primary" disabled={busy||!note.trim()} type="submit">{t("Submit for approval")}</button>
       </div>
     </form>
   </section>;
@@ -122,8 +123,8 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
     {editDevice&&canEdit&&!pending.has(editDevice.id)&&<FollowUp key={editDevice.id} device={editDevice} warehouses={state.warehouses}
       busy={busy} submit={submit} cancel={()=>setEditing('')}/>}
     <div className="panel">
-      <div className="sectionhead"><h2>Maintenance register</h2></div>
-      <div className="toolbar" role="group" aria-label="Maintenance view">
+      <div className="sectionhead"><h2>{t("Maintenance register")}</h2></div>
+      <div className="toolbar" role="group" aria-label={t("Maintenance view")}>
         {[
           ['active','In maintenance',current.length],
           ['overdue','Overdue',current.filter(d=>isMaintenanceOverdue(d)).length],
@@ -132,25 +133,25 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
         ].map(([id,title,count])=><button key={id} className={filter===id?'primary':''} aria-pressed={filter===id}
           onClick={()=>{setFilter(String(id));setEditing('');setPage(0)}}>{title} ({count})</button>)}
       </div>
-      <div className="toolbar"><input aria-label="Search maintenance" placeholder="Search TID, serial, model or bank" value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
-        <select aria-label="Maintenance approval status" value={approval} onChange={e=>{setApproval(e.target.value);setPage(0)}}>
-          <option value="all">All approval statuses</option>{['pending','approved','rejected'].map(s=><option key={s}>{s}</option>)}
+      <div className="toolbar"><input aria-label={t("Search maintenance")} placeholder={t("Search TID, serial, model or bank")} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
+        <select aria-label={t("Maintenance approval status")} value={approval} onChange={e=>{setApproval(e.target.value);setPage(0)}}>
+          <option value="all">{t("All approval statuses")}</option>{['pending','approved','rejected'].map(s=><option key={s}>{s}</option>)}
         </select>
       </div>
-      <div className="tablewrap"><table><thead><tr><th>Terminal / serial</th><th>Service status</th>
-        <th>{filter==='repaired'?'Received':'Sent'}</th><th>Expected return</th><th>Condition</th><th>Service note</th><th>Approval</th><th/></tr></thead>
+      <div className="tablewrap"><table><thead><tr><th>{t("Terminal / serial")}</th><th>{t("Service status")}</th>
+        <th>{filter==='repaired'?t('Received'):t('Sent')}</th><th>{t("Expected return")}</th><th>{t("Condition")}</th><th>{t("Service note")}</th><th>{t("Approval")}</th><th/></tr></thead>
         <tbody>{rows.slice(visiblePage*size,(visiblePage+1)*size).map(row=><tr key={row.key}>
           <td><button className="textbutton mono" onClick={()=>viewDevice(row.device.id)}>{row.device.tid}</button><small>{row.device.serial}</small></td>
-          <td><b>{statusLabels[row.status]}</b>{row.overdue&&<small style={{color:'#9a3412'}}>Overdue</small>}</td>
+          <td><b>{t(statusLabels[row.status])}</b>{row.overdue&&<small style={{color:'#9a3412'}}>{t("Overdue")}</small>}</td>
           <td>{formatDay(row.date)}</td><td>{row.device.service?.dueDate || 'Not recorded'}</td>
-          <td>{row.device.condition.screen} screen<small>{row.device.condition.charger?'Charger included':'Charger missing'} {row.device.condition.damage}</small></td>
+          <td>{row.device.condition.screen} {t("screen")}<small>{row.device.condition.charger?t('Charger included'):t('Charger missing')} {row.device.condition.damage}</small></td>
           <td>{row.note || '—'}</td><td><span className={'approval-indicator '+(row.decision||'')}>{row.decision||'—'}</span></td>
-          <td>{filter!=='repaired'&&canEdit&&<button disabled={busy||pending.has(row.device.id)} onClick={()=>setEditing(row.device.id)}>Update service</button>}</td>
+          <td>{filter!=='repaired'&&canEdit&&<button disabled={busy||pending.has(row.device.id)} onClick={()=>setEditing(row.device.id)}>{t("Update service")}</button>}</td>
         </tr>)}</tbody>
       </table></div>
-      {!rows.length&&<div className="empty">No matching service records</div>}
-      {rows.length>size&&<div className="tablefoot"><button disabled={!visiblePage} onClick={()=>setPage(visiblePage-1)}>Previous</button>
-        Page {visiblePage+1} of {last+1}<button disabled={visiblePage>=last} onClick={()=>setPage(visiblePage+1)}>Next</button></div>}
+      {!rows.length&&<div className="empty">{t("No matching service records")}</div>}
+      {rows.length>size&&<div className="tablefoot"><button disabled={!visiblePage} onClick={()=>setPage(visiblePage-1)}>{t("Previous")}</button>
+        {t("Page")} {visiblePage+1} {t("of")} {last+1}<button disabled={visiblePage>=last} onClick={()=>setPage(visiblePage+1)}>{t("Next")}</button></div>}
     </div>
   </section>;
 }

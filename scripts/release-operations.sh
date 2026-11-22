@@ -11,8 +11,14 @@ bucket=$(aws cloudformation describe-stacks --stack-name "$stack" --query "Stack
 hash=$(sha256sum function.zip | cut -d' ' -f1)
 key="releases/$hash.zip"
 aws s3 cp function.zip "s3://$bucket/$key" --only-show-errors
+sender_parameter=()
+if [[ -n "${REVIEW_SENDER_EMAIL:-}" ]]; then
+ sender_parameter+=("ParameterKey=ReviewSenderEmail,ParameterValue=$REVIEW_SENDER_EMAIL")
+elif [[ "$(aws cloudformation describe-stacks --stack-name "$stack" --query "Stacks[0].Parameters[?ParameterKey=='ReviewSenderEmail'].ParameterKey | [0]" --output text)" == ReviewSenderEmail ]]; then
+ sender_parameter+=(ParameterKey=ReviewSenderEmail,UsePreviousValue=true)
+fi
 change="operations-${hash:0:12}-$(date +%s)"
-aws cloudformation create-change-set --stack-name "$stack" --change-set-name "$change" --change-set-type UPDATE --template-body file://template.json --parameters ParameterKey=ArtifactBucket,UsePreviousValue=true "ParameterKey=ArtifactKey,ParameterValue=$key" --capabilities CAPABILITY_IAM >/dev/null
+aws cloudformation create-change-set --stack-name "$stack" --change-set-name "$change" --change-set-type UPDATE --template-body file://template.json --parameters ParameterKey=ArtifactBucket,UsePreviousValue=true "ParameterKey=ArtifactKey,ParameterValue=$key" "${sender_parameter[@]}" --capabilities CAPABILITY_IAM >/dev/null
 if ! aws cloudformation wait change-set-create-complete --stack-name "$stack" --change-set-name "$change"; then
  reason=$(aws cloudformation describe-change-set --stack-name "$stack" --change-set-name "$change" --query StatusReason --output text)
  case "$reason" in *"didn't contain changes"*|*"No updates"*) ;; *) echo "$reason"; exit 1;; esac

@@ -1,0 +1,6 @@
+.scan-tags{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem;padding:.5rem;border:1px solid #bccdc9;border-radius:6px}
+.scan-tags input{flex:1 1 14ch;min-width:12ch}
+.scanner-section .scanner-unknown{border:1px solid #bd4a43;background:#fff5f4}
+.scanner-unknown legend{color:#931e19}
+.scanner-alert{padding:.8rem 1rem;border:2px solid #a32c26;border-inline-start-width:.4rem;background:#fff3f2;color:#761b15;border-radius:.5rem;scroll-margin-block-start:5rem;margin-block-end:.8rem}
+.scanner-alert:focus{outline:2px solid #761b15;outline-offset:2px}
