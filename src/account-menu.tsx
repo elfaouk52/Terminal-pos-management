@@ -1,3 +1,4 @@
+import {ChangePasswordButton} from './login';
 import React,{useState} from 'react';
 import {apiFetch,signOut} from './auth';
 
@@ -18,7 +19,7 @@ export default function AccountMenu({identity,onChange}:{identity:any;onChange:(
    if(command){setNotice(value.message);setEditing(false);setForm(blank);await onChange()}
   }catch(e:any){setNotice(e.message)}finally{setBusy(false)}
  }
- return <>{identity?.isOwner&&<button onClick={()=>{setOpen(true);void sync()}}>Users & roles</button>}<button onClick={signOut}>Sign out</button>
+ return <>{identity?.isOwner&&<button onClick={()=>{setOpen(true);void sync()}}>Users & roles</button>}<ChangePasswordButton/><button onClick={signOut}>Sign out</button>
  {open&&identity?.isOwner&&<div className="overlay"><section className="modal" role="dialog" aria-label="Users and roles" aria-modal="true">
  <div className="modalhead"><h2>Users & roles</h2><button disabled={busy} onClick={()=>setOpen(false)}>Close</button></div>
  <form onSubmit={e=>{e.preventDefault();void sync({...form,type:editing?'editUser':'addUser'})}}>
