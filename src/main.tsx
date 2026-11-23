@@ -7,6 +7,7 @@ import {t,useLanguage} from './i18n';
 import './style.css';
 import './login.css';
 import './scanner-feedback.css';
+import './brand.css';
 
 function App(){
  const [ready,setReady]=useState(false),[signed,setSigned]=useState(false),[error,setError]=useState('');

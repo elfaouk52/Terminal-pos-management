@@ -123,7 +123,7 @@ export function Login({onSigned,error}:{onSigned:()=>void;error:string}){
  const language=useLanguage(),label=useLabels();
  return <div className="auth-page" dir={language==='ar'?'rtl':'ltr'}>
   <header className="auth-header">
-   <div className="auth-brand"><span className="auth-brand-mark" aria-hidden="true">{language==='ar'?'ع':'A'}</span>
+   <div className="auth-brand"><span className="arrab-symbol" aria-hidden="true" />
     <strong>{label('Arrab Terminal Operations')}</strong>
    </div>
    <button type="button" className="auth-language" lang={language==='ar'?'en':'ar'}

@@ -1,0 +1,65 @@
+:root {
+  --arrab-ink: #12344e;
+  --arrab-blue: #076fa8;
+  --arrab-deep: #084c77;
+  --arrab-pale: #e9f5fb;
+  --arrab-border: #ccdee9;
+  --arrab-art: url('./assets/arrab.webp?inline');
+  color: var(--arrab-ink);
+  background: #f3f7fa;
+}
+
+/* Crop the symbol and corner motif from the supplied company artwork. */
+.arrab-symbol {
+  display: block;
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border-radius: 10px;
+  background: white var(--arrab-art) 60% 40% / 245% auto no-repeat;
+}
+.auth-page { background: linear-gradient(145deg, #f7fcff, #e8f3fa); color: var(--arrab-ink); }
+.auth-header, .sidebar { background: #103c60; color: white; }
+.auth-card { border-color: var(--arrab-border); box-shadow: 0 18px 48px #164b6f18; }
+.auth-card::before {
+  content: '';
+  display: block;
+  height: 52px;
+  margin-bottom: 12px;
+  background: white var(--arrab-art) right top / 350px auto no-repeat;
+  clip-path: inset(0 0 0 calc(100% - 110px));
+}
+.brand { letter-spacing: normal; }
+.brand > div > span, .workspace small, .navlabel, .sidebar nav button { color: #c6ddeb; }
+.workspace > svg { color: #82d5ef; }
+.sidebar nav button.active { color: #103c60; background: #d7f0ff; }
+.sidebar nav button:hover:not(.active) { background: #204f72; }
+.heading {
+  border-inline-start: 4px solid #099bd1;
+  padding-inline-start: 16px;
+}
+.eyebrow, .textbutton, a, .auth-form .auth-link { color: var(--arrab-blue); }
+.primary { color: white; background: var(--arrab-blue); border-color: var(--arrab-blue); }
+.primary:hover { color: white; background: var(--arrab-deep); border-color: var(--arrab-deep); }
+:is(input, select, textarea):focus { border-color: var(--arrab-blue); box-shadow: 0 0 0 3px #0078b522; }
+input[type=checkbox] { accent-color: var(--arrab-blue); }
+:is(button,a):focus-visible, .auth-form :is(button,input):focus-visible { outline-color: var(--arrab-blue); }
+.quickpanel { background: #103c60; color: white; }
+.quickpanel .eyebrow, .quickpanel > p:not(.eyebrow) { color: #cce6f6; }
+.notice:not(.demo), .tabs .selected, .infobox { background: var(--arrab-pale); color: var(--arrab-deep); border-color: var(--arrab-border); }
+.notice:not(.demo) button, .auth-form .auth-field label { color: var(--arrab-deep); }
+.panel, .modal, .stat, .repcard, .drawer { border-color: var(--arrab-border); }
+thead { background: #eff5fa; }
+.modalhead, .drawer .modalhead { background: #f5faff; border-bottom-color: var(--arrab-border); }
+.quickpanel h2, .quickpanel > button { color: white; }
+.quickpanel::after { display: none; }
+.journey > span { background: #e0f1fa; color: var(--arrab-deep); }
+.journey > svg { color: #91d5f1; }
+.topbar {
+  border-block-end: 2px solid var(--arrab-border);
+}
+@media (min-width: 800px) {
+  .modalhead {
+    background: linear-gradient(90deg, #f5faff 72%, #f5faffda), var(--arrab-art) right top / 280px auto no-repeat;
+  }
+}
