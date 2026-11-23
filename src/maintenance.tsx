@@ -2,6 +2,7 @@ import {t,workspaceLocale} from './i18n';
 import React, {useState} from 'react';
 import {Condition, Device, Event, State, isMaintenanceOverdue} from './engine';
 import {itemStatus} from './requests';
+import ReportExport from './report-export';
 
 type Props = {
   state: State;
@@ -111,19 +112,31 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
   const current = sortedActiveRepairs(state.devices);
   const history = state.events.filter(isServiceReturn);
   const rows = filter==='repaired' ? history.filter(e=>matches(e.after)&&(approval==='all'||e.phase===approval)).map(e=>({
-    key:e.id, device:e.after, status:'repaired', date:e.at, note:e.after.service?.note || e.note,
+    key:e.id, device:e.after, status:'repaired' as const, date:e.at, note:e.after.service?.note || e.note,
     decision:e.phase || 'Historical', overdue:false,
   })) : current.filter(d=>matches(d)&&(approval==='all'||latest.get(d.id)===approval)
       &&(filter==='active'||(filter==='overdue'?isMaintenanceOverdue(d):d.service?.status==='unrepaired')))
-    .map(device=>({key:device.id,device,status:device.service?.status==='unrepaired'?'unrepaired':'open',
+    .map(device=>({key:device.id,device,status:device.service?.status==='unrepaired'?'unrepaired' as const:'open' as const,
       date:device.service?.sentAt,note:device.service?.note,decision:latest.get(device.id),overdue:isMaintenanceOverdue(device)}));
   const size=50, last=Math.max(0,Math.ceil(rows.length/size)-1), visiblePage=Math.min(page,last);
   const editDevice=current.find(d=>d.id===editing);
+  function reportRows() {
+    const headers = ['TID', 'Serial', 'Model', 'Bank', 'Service status', 'Overdue',
+      filter==='repaired'?'Received (UTC)':'Sent (UTC)', 'Expected return', 'Screen', 'Charger',
+      'Other damage', 'Service note', 'Approval'];
+    return [headers.map(t), ...rows.map(({device,status,overdue,date,note,decision})=>[
+      device.tid, device.serial, device.model, t(device.bank), t(statusLabels[status]), t(overdue?'Yes':'No'),
+      date, device.service?.dueDate, t(device.condition.screen), t(device.condition.charger?'Included':'Missing'),
+      device.condition.damage, note, decision&&t(decision==='Historical'?'Historical record':decision),
+    ])];
+  }
   return <section>
     {editDevice&&canEdit&&!pending.has(editDevice.id)&&<FollowUp key={editDevice.id} device={editDevice} warehouses={state.warehouses}
       busy={busy} submit={submit} cancel={()=>setEditing('')}/>}
     <div className="panel">
-      <div className="sectionhead"><h2>{t("Maintenance register")}</h2></div>
+      <div className="sectionhead"><h2>{t("Maintenance register")}</h2>
+        <ReportExport filename="arrab-maintenance.xlsx" title="Maintenance" count={rows.length} getRows={reportRows}/>
+      </div>
       <div className="toolbar" role="group" aria-label={t("Maintenance view")}>
         {[
           ['active','In maintenance',current.length],

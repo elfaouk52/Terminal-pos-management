@@ -20,6 +20,16 @@ test('decision controls disappear after approval; CSV distinguishes request and 
  assert.doesNotMatch(html,/Approve and apply/);assert.match(html,/Decision:/);
  const rows=movementRows(s,location);assert.equal(rows[1][3],'approved');assert.equal(rows[2][3],'requested');assert.equal(rows[1][15],om.name);assert.equal(s.devices.length,1);
 });
+test('the movement report exports only selected events without losing their approval details',()=>{
+ const s=applyConfirmed(emptyState(),intake);
+ const approved=s.events.filter(event=>event.phase==='approved');
+ const rows=movementRows(s,location,approved,key=>key==='TID'?'رقم الجهاز':key);
+ assert.equal(rows.length,2);
+ assert.equal(rows[0][1],'رقم الجهاز');
+ assert.equal(rows[1][3],'approved');
+ assert.equal(rows[1][15],om.name);
+ assert.equal(movementRows(s,location).length,3);
+});
 test('rejected proposal and reason remain visible without confirming intake',()=>{
  let s=applyCommand(emptyState(),intake,dm.name,dm);s=applyCommand(s,{type:'reject',requestId:s.requests![0].id,reason:'Wrong serial'},om.name,om);
  const html=renderToStaticMarkup(React.createElement(RequestPanel,{requests:s.requests!,identity:om,busy:false,location,decide:()=>{},viewDevice:()=>{}}));
