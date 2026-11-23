@@ -15,12 +15,16 @@ export function requestStatus(s:State,e:Event){
  const {request,change}=matchChange(s,e);
  return request&&change?itemStatus(request,change):e.repAfter?'Profile audit — no custody change':'Legacy — manual review';
 }
-export function movementRows(s:State,location:(d:Device)=>string){
+export function movementRows(s:State,location:(d:Device)=>string,events=s.events,translate=(label:string)=>label){
  const header=['Time UTC','TID','Event','Phase','Previous serial','Proposed / applied serial','From','Proposed / applied destination','Note','Actor','Actor ID','Actor role','Request ID','Request status','Requested by','Decision by','Decision role','Decision time UTC','Decision reason','Previous representative profile','New representative profile','Actor code','Requester code','Decision code'];
- return [header,...s.events.map(e=>{
+ return [header.map(translate),...events.map(e=>{
   const {request,change}=matchChange(s,e);
   const decision=change?.decision??request?.decision;
-  return [e.at,e.tid,e.action,e.phase||(e.repAfter?'profile':'legacy'),e.before?.serial,e.after.serial,e.before?location(e.before):'Bank',location(e.after),e.note,e.actor,e.actorId,e.actorRole,e.requestId,requestStatus(s,e),request?.actor,decision?.actor,decision?.role,decision?.at,decision?.reason,e.repBefore?JSON.stringify(e.repBefore):'',e.repAfter?JSON.stringify(e.repAfter):'',e.actorCode,request?.actorCode,decision?.actorCode];
+  return [e.at,e.tid,translate(e.action),translate(e.phase||(e.repAfter?'profile':'legacy')),
+   e.before?.serial,e.after.serial,e.before?location(e.before):translate('Bank'),location(e.after),
+   e.note,e.actor,e.actorId,e.actorRole&&translate(e.actorRole),e.requestId,translate(requestStatus(s,e)),
+   request?.actor,decision?.actor,decision?.role&&translate(decision.role),decision?.at,decision?.reason,
+   e.repBefore?JSON.stringify(e.repBefore):'',e.repAfter?JSON.stringify(e.repAfter):'',e.actorCode,request?.actorCode,decision?.actorCode];
  })];
 }
 const categories=[['all','All types'],['maintenance','Maintenance'],['update','Device update'],['assign','Assign to representative'],['terminate','Return to bank'],['warehouse','Warehouse return'],['intake','Bank intake'],['other','Other']];
