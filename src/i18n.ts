@@ -6,6 +6,16 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+  "Last action date": "تاريخ آخر إجراء",
+  "All dates": "كل التواريخ",
+  "Last day": "آخر 24 ساعة",
+  "Last week": "آخر 7 أيام",
+  "Last month": "آخر 30 يومًا",
+  "Custom date range": "نطاق مخصص",
+  "From date and time": "من تاريخ ووقت",
+  "To date and time": "إلى تاريخ ووقت",
+  "Riyadh time": "بتوقيت الرياض",
+  "The end date must be on or after the start date.": "يجب أن يكون وقت النهاية مساويًا لوقت البداية أو بعده.",
   "Overview": "نظرة عامة",
   "Terminals": "الأجهزة",
   "Assign": "توجيه الأجهزة",
