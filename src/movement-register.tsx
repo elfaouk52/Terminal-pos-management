@@ -52,10 +52,10 @@ export default function MovementRegister({state,index,focus,change,location,open
           getRows={workbookRows}/>
       </div>
     </div>
-    <LastActionFilter value={dates} onChange={next=>refine({...focus,dates:next})} label="Movement date"/>
     <div className="toolbar">
       <label className="search"><Search size={16}/><input aria-label={t('Search movement, serial or request')}
         placeholder={t('Search movement, serial or request')} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
+    </div><div className="filter-strip">    <LastActionFilter value={dates} onChange={next=>refine({...focus,dates:next})} label="Movement date"/><div className="toolbar">
       <label>{t('Bank')}<select value={focus.bank||''} onChange={event=>refine({...focus,bank:event.target.value})}>
         <option value="">{t('All banks')}</option>{banks.map(bank=><option key={bank} value={bank}>{t(bank)}</option>)}
       </select></label>
@@ -67,7 +67,7 @@ export default function MovementRegister({state,index,focus,change,location,open
       </select></label>
       <label className="movement-check"><input type="checkbox" checked={!!focus.confirmed} onChange={event=>refine({...focus,confirmed:event.target.checked})}/>{t('Confirmed movements only')}</label>
     </div>
-    {(focus.device||focus.request)&&<div className="toolbar">
+    </div>{(focus.device||focus.request)&&<div className="toolbar">
       {focus.device&&<button onClick={()=>refine({...focus,device:undefined})}>{t('TID')} {chosenDevice?.tid||focus.device} ×</button>}
       {focus.request&&<button onClick={()=>refine({...focus,request:undefined})}>{t('Request code')} {chosenRequest?requestCode(chosenRequest):focus.request} ×</button>}
     </div>}

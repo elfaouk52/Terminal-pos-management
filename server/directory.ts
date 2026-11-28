@@ -1,8 +1,9 @@
+import {rolePermissions,type Permission} from '../src/account-permissions';
 export const ownerEmail = 'omar.helmy@arrabtel.com';
-export const roles = ['Viewers', 'DeviceManagers', 'FinanceManagers', 'FinanceLead', 'FinanceOfficer', 'OperationsManagers'] as const;
+export const roles = ['Viewers', 'DeviceManagers', 'FinanceManagers', 'FinanceLead', 'FinanceOfficer', 'OperationsManagers','Operations1','Operations2'] as const;
 export type UserRole = typeof roles[number];
 type Account = {sub:string; email:string; verified:boolean; status:string};
-export type Profile = {sub:string; code:string; email:string; name:string; role:UserRole};
+export type Profile = {sub:string; code:string; email:string; name:string; role:UserRole;permissions?:Permission[]};
 export type DirectoryProvider = {
   lookup(email:string):Promise<Account|null>;
   create(email:string):Promise<Account>;
@@ -18,16 +19,19 @@ export async function userChange(users:Profile[], command:any, provider:Director
   if (!name || name.length>120 || !roles.includes(command.role) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || email===ownerEmail)
     throw Error('Enter a valid name, email and platform role.');
   const current = users.find(u=>u.email===email);
-  if(['FinanceLead','FinanceOfficer'].includes(command.role) && users.some(u=>u.role===command.role&&u.sub!==current?.sub))
+  const permissions=command.permissions??rolePermissions(command.role);
+  if(!Array.isArray(permissions)||permissions.some(key=>!rolePermissions(command.role).includes(key)))throw Error('Invalid account permissions');
+  const access=command.permissions!==undefined?{permissions}:current?.permissions?{permissions:rolePermissions(command.role)}:{};
+  if(['Operations1','Operations2','FinanceLead','FinanceOfficer'].includes(command.role) && users.some(u=>u.role===command.role&&u.sub!==current?.sub))
     throw Error('This Finance role is already assigned to an account.');
   if(command.type==='editUser'){
     if(!current)throw Error('Account not found.');
-    return {profile:{...current,name,role:command.role},invite:false};
+    return {profile:{...current,...access,name,role:command.role},invite:false};
   }
   if(command.type!=='addUser' || current)throw Error('Account already managed or invalid operation.');
   const account = await provider.lookup(email) || await provider.create(email);
   if(!account.sub || account.email.toLowerCase()!==email || users.some(u=>u.sub===account.sub))throw Error('Account identity conflict.');
-  return {profile:{sub:account.sub,code:'',email,name,role:command.role},invite:account.status==='FORCE_CHANGE_PASSWORD'};
+  return {profile:{sub:account.sub,...access,code:'',email,name,role:command.role},invite:account.status==='FORCE_CHANGE_PASSWORD'};
 }
 
 export type Language = 'ar'|'en';
@@ -37,10 +41,15 @@ export type AccountPreference = {sub:string;code:string;language?:Language};
 export function prepareAccounts(source:any, ownerSub:string|null, activeSub:string){
   const accounts:AccountPreference[]=(source.accountPreferences||[]).map(a=>({...a}));
   const profiles:Profile[]=(source.users||[]).map(u=>({...u}));
+  let changed=false;
+  const legacyOps=profiles.filter(person=>source.state?.roleWorkflow&&person.role==='OperationsManagers').sort((a,b)=>a.sub.localeCompare(b.sub));
+  for(const person of legacyOps){
+    const free=(['Operations1','Operations2'] as const).find(role=>!profiles.some(profile=>profile.role===role));
+    if(free){person.role=free;changed=true;}
+  }
   const bySubject=new Map(accounts.map(account=>[account.sub,account]));
   const used=new Set<string>();
   let sequence=Number.isSafeInteger(source.accountCodeSequence)?Math.max(0,source.accountCodeSequence):0;
-  let changed=false;
   function reserve(code:string|undefined){
     if(!code||!/^TA\d{3,}$/.test(code)||used.has(code))return false;
     sequence=Math.max(sequence,Number(code.slice(2)));

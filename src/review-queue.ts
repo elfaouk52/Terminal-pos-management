@@ -1,9 +1,9 @@
 import {CustodyRequest,Identity,State} from './engine';
 import {canDecide} from './requests';
-import {mayPrepareAllocation,mayReviewAllocation} from './workflow-rules';
+import {mayCheckAllocation,mayPrepareAllocation,mayReviewAllocation} from './workflow-rules';
 
 export function actionableRequests(state:State,identity:Identity|null):CustodyRequest[]{
- return (state.requests||[]).filter(request=>canDecide(request,identity,state)||mayPrepareAllocation(request,identity)||mayReviewAllocation(request,identity));
+ return (state.requests||[]).filter(request=>canDecide(request,identity,state)||mayCheckAllocation(request,identity)||mayPrepareAllocation(request,identity)||mayReviewAllocation(request,identity));
 }
 
 export function createdReviewIds(command:string,before:State,after:State,actorId:string):string[]{

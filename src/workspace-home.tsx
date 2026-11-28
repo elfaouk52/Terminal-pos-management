@@ -51,6 +51,12 @@ export default function WorkspaceHome({
   const recent=movementAnalysis(state.events).slice(0,6);
   const requests=(queue.length?queue:pending).slice(0,5);
   const trackedCount=custodyStages.reduce((sum,status)=>sum+stock.status[status],0);
+  let share=0;
+  const segments=custodyStages.filter(status=>stock.status[status]>0).map(status=>{
+    const start=share;
+    share+=100*stock.status[status]/trackedCount;
+    return custodyColors[status]+' '+start+'% '+share+'%';
+  });
   const cards=[
     {title:'Available warehouse stock',count:stock.available,icon:Warehouse,tone:'blue',action:()=>inventory({status:'warehouse',flag:'available'})},
     {title:'With representatives',count:stock.status.assigned,icon:Boxes,tone:'violet',action:()=>inventory({status:'assigned'})},
@@ -58,7 +64,7 @@ export default function WorkspaceHome({
     {title:'Pending requests',count:pending.length,icon:ClipboardCheck,tone:'navy',action:()=>allRequests(false)},
   ];
   const flow=[
-    {label:canReceive?'Receive devices':'Bank intake',icon:ArrowDownToLine,action:canReceive?receive:()=>allRequests(false,'intake')},
+    ...(canReceive?[{label:'Receive devices',icon:ArrowDownToLine,action:receive}]:[]),
     {label:'Assign devices',icon:Boxes,action:assign},
     {label:'Warehouse return',icon:ArrowDownUp,action:()=>inventory({status:'assigned'},'warehouse')},
     {label:'Maintenance',icon:Wrench,action:maintenance},
@@ -82,9 +88,9 @@ export default function WorkspaceHome({
       <section className="panel operations-distribution">
         <div className="sectionhead"><h2>{t('Inventory by custody status')}</h2><button onClick={reports}>{t('View analysis')}</button></div>
         <div className="operations-section-body">
-          <div className="custody-total"><strong>{stock.inCustody}</strong><span>{t('Devices in company custody')}</span></div>
-          {trackedCount>0&&<div className="custody-bar" aria-hidden="true">{custodyStages.map(status=>stock.status[status]>0&&
-            <span key={status} style={{flex:stock.status[status],background:custodyColors[status]}}/>)}</div>}
+          <div className="custody-ring" style={{background:segments.length?'conic-gradient('+segments.join(',')+')':undefined}}>
+            <div><strong>{stock.inCustody}</strong><small>{t('Devices in company custody')}</small></div>
+          </div>
           <div className="custody-legend">{custodyStages.filter(status=>status!=='other'||stock.status.other>0).map(status=>
             <button key={status} onClick={()=>inventory({status})}>
               <i style={{background:custodyColors[status]}}/>{statusTitle(status)}<strong>{stock.status[status]}</strong>

@@ -6,6 +6,24 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+  "Each Finance officer needs the other officer’s approval. Operations verifies the allocated serials.":"يعتمد كل مسؤول مالي طلبات الآخر، ثم تتحقق العمليات من سيريالات التوجيه.",
+  "Scan devices from the requested bank": "امسح أجهزة من البنك المحدد في الطلب",
+  "Only Operations can request an allocation": "طلب التوجيه متاح لمسؤولي العمليات فقط",
+  "Decision requires the other Finance officer": "يتطلب هذا القرار اعتماد المسؤول المالي الآخر",
+  "Awaiting second Finance approval": "بانتظار اعتماد المسؤول المالي الآخر",
+  "Finance officer 1": "مسؤول مالي 1",
+  "Finance officer 2": "مسؤول مالي 2",
+  "Operations officer 1": "مسؤول عمليات 1",
+  "Operations officer 2": "مسؤول عمليات 2",
+  "Super admin": "سوبر أدمن",
+  "Permissions": "الصلاحيات",
+  "Deleted actions": "الإجراءات المحذوفة",
+  "Scan serial to verify": "امسح سيريال كل جهاز ثم اضغط إدخال",
+  "Serial verification": "مطابقة السيريالات",
+  "Batch matched": "الدفعة متطابقة",
+  "Extra scans": "سيريالات زائدة",
+  "This action is disabled for your account": "هذا الإجراء غير متاح ضمن صلاحيات حسابك",
+  "Invalid account permissions": "الصلاحيات المختارة غير متاحة لهذا الدور",
   "Operations": "العمليات",
   "Monitoring": "المتابعة والتحليل",
   "Inventory control center": "لوحة التحكم بالمخزون",
@@ -687,6 +705,7 @@ const errorPrefixes = [
   'Multiple scanned serials resolve to TID ', 'Select a movement for the confirmed custody of ',
 ];
 export function t(text:string){
+  if(text==='Cracked')text='Broken';
   if(current==='en')return text;
   return Object.hasOwn(strings,text)?strings[text]:text;
 }

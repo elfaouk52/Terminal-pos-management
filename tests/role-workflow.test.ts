@@ -18,7 +18,7 @@ const good={charger:true,screen:'Good',damage:''};
 const noCharger={...good,charger:false};
 const rep={id:'representative',name:'Representative A',region:'Central'};
 const bankRows=[{tid:'001',serial:'00001',model:'N950'},{tid:'002',serial:'00002',model:'N910'}];
-const intake={type:'intake',rows:bankRows,bank:'SNB',warehouse:'Main warehouse',condition:good,conditions:{'00002':noCharger}};
+const intake={type:'intake',rows:bankRows,scans:bankRows.map(row=>row.serial),bank:'SNB',warehouse:'Main warehouse',condition:good,conditions:{'00002':noCharger}};
 const state=():State=>({...emptyState(),roleWorkflow:true,reps:[rep]});
 const act=(s:State,command:any,actor:Identity)=>applyCommand(s,command,actor.name,actor);
 const current=(s:State)=>s.requests![0];
@@ -27,10 +27,10 @@ const reject=(s:State,actor=lead)=>act(s,{type:'reject',requestId:current(s).id,
 const stock=()=>approve(act(state(),intake,officer));
 
 test('bank receipt generates one coded batch and preserves independent charger counts before and after approval',()=>{
-  for(const actor of [lead,operations,owner,legacy])assert.throws(()=>act(state(),intake,actor),/role cannot/);
+  for(const actor of [operations,owner,legacy])assert.throws(()=>act(state(),intake,actor),/role cannot/);
   let s=act(state(),intake,officer);
   const request=current(s);
-  assert.equal(request.code,'POS-000001');
+  assert.equal(request.code,'REQ1');
   assert.equal(s.devices.length,0);
   const totals=batchTotals(request.changes.map(change=>change.after));
   assert.equal(totals.devices,2);
@@ -55,10 +55,10 @@ test('rejected receipt is filed under Trash with its code and serials, and corre
   assert.equal(visibleNotices(s,operations).length,0);
   assert.ok(s.events.some(event=>event.phase==='rejected'&&event.tid==='001'));
   const html=renderToStaticMarkup(React.createElement(RejectedBankIntakes,{requests:s.requests,open:()=>{}}));
-  assert.match(html,/POS-000001/);
+  assert.match(html,/REQ1/);
   assert.match(html,/00002/);
   assert.match(html,/Discrepancy/);
-  assert.equal(current(act(s,intake,officer)).code,'POS-000002');
+  assert.equal(current(act(s,intake,officer)).code,'REQ2');
 });
 
 test('bank return rejection leaves the devices untouched and approval preserves the actual charger count',()=>{
@@ -79,37 +79,35 @@ function reviewedAllocation(){
   let s=stock();
   const movement={type:'action',action:'assign',ids:s.devices.map(device=>device.id),rep:rep.id,condition:good,note:'Handover'};
   assert.throws(()=>act(s,movement,officer),/role cannot/);
-  s=act(s,{type:'requestAllocation',rep:rep.id,count:2},officer);
+  s=act(s,{type:'requestAllocation',rep:rep.id,count:2,bank:'SNB'},operations);
   const requestId=current(s).id;
   const open={type:'openAllocation',requestId};
-  assert.throws(()=>act(s,open,officer),/different Finance/);
+  assert.throws(()=>act(s,open,operations),/different Finance/);
   s=act(s,open,lead);
   assert.equal(current(s).allocation.stage,'preparing');
   assert.throws(()=>act(s,{type:'submitAllocation',requestId,commands:[{...movement,ids:[s.devices[0].id]}]},lead),/exact quantity/);
   const draft={type:'submitAllocation',requestId,commands:[movement]};
   s=act(s,draft,lead);
   assert.ok(s.devices.every(device=>device.status==='warehouse'));
-  assert.equal(current(s).allocation.stage,'operations');
+  assert.equal(current(s).allocation.stage,'financeCheck');
+  assert.throws(()=>act(s,{type:'checkAllocation',requestId},lead),/other Finance/);
+  s=act(s,{type:'checkAllocation',requestId},officer);
   return {s,requestId,draft};
 }
 
-test('Finance opens a numbered request and Operations can assign a verified subset after excluding a serial',()=>{
+test('Operations requests a bank-specific allocation and verifies every serial after independent Finance approval',()=>{
   let {s,requestId}=reviewedAllocation();
   assert.equal(visibleNotices(s,operations)[0].kind,'allocationReady');
   assert.equal(visibleNotices(s,operations2)[0].kind,'allocationReady');
-  assert.throws(()=>approve(s,operations),/designated approver/);
+  assert.throws(()=>approve(s,operations2),/designated approver/);
   const finalize={type:'confirmAllocation',requestId,scans:['00001'],excluded:[]};
   assert.throws(()=>act(s,finalize,operations2),/unmatched/);
   assert.throws(()=>act(s,{...finalize,scans:['00001','00002','other']},operations2),/unmatched/);
-  assert.throws(()=>act(s,{...finalize,excluded:['00002']},operations2),/reason/);
-  const partial={...finalize,excluded:['00002'],reason:'Serial damaged'};
-  assert.throws(()=>act(s,partial,lead),/Operations/);
-  s=act(s,partial,operations2);
-  assert.equal(s.devices.find(device=>device.serial==='00001').rep,rep.id);
-  assert.equal(s.devices.find(device=>device.serial==='00002').status,'warehouse');
-  assert.equal(current(s).status,'mixed');
-  assert.equal(current(s).changes.find(change=>change.after.serial==='00002').status,'rejected');
-  assert.throws(()=>act(s,partial,operations),/no longer open/);
+  assert.throws(()=>act(s,{...finalize,excluded:['00002'],reason:'Missing'},operations2),/unmatched/);
+  s=act(s,{...finalize,scans:['00001','00002']},operations);
+  assert.ok(s.devices.every(d=>d.rep===rep.id));
+  assert.equal(current(s).status,'approved');
+  assert.throws(()=>act(s,finalize,operations2),/no longer open/);
 });
 
 test('full Operations rejection releases the reservation and returns the same request to Finance with its note',()=>{
@@ -123,12 +121,13 @@ test('full Operations rejection releases the reservation and returns the same re
   s=act(s,draft,officer);
   assert.equal(current(s).id,requestId);
   assert.equal(current(s).code,code);
+  s=act(s,{type:'checkAllocation',requestId},lead);
   s=act(s,{type:'confirmAllocation',requestId,scans:['00001','00002'],excluded:[]},operations2);
   assert.ok(s.devices.every(device=>device.rep===rep.id));
 });
 
 test('unknown serial registration and allocation stay proposed until the Operations scan',()=>{
-  let s=act(stock(),{type:'requestAllocation',rep:rep.id,count:2},lead);
+  let s=act(stock(),{type:'requestAllocation',rep:rep.id,count:2,bank:'SNB'},operations);
   const requestId=current(s).id;
   s=act(s,{type:'openAllocation',requestId},officer);
   const device=s.devices[0];
@@ -138,6 +137,7 @@ test('unknown serial registration and allocation stay proposed until the Operati
     {type:'action',action:'assign',ids:[device.id],rep:rep.id,condition:device.condition,note:'Handover'},
   ]},officer);
   assert.equal(s.devices.length,2);
+  s=act(s,{type:'checkAllocation',requestId},lead);
   s=act(s,{type:'confirmAllocation',requestId,scans:[device.serial,'00003'],excluded:[]},operations);
   assert.equal(s.devices.length,3);
   assert.equal(s.devices.find(item=>item.tid==='0003').rep,rep.id);
@@ -150,7 +150,7 @@ test('approvals render one coded row for a bank batch, then show its serials and
     filter:'pending',open,select:()=>{},busy:false,save:async()=>true,prepare:()=>{},viewDevice:()=>{},location:device=>device.warehouse}));
   const list=render('');
   assert.equal((list.match(/<tbody><tr/g)||[]).length,1);
-  assert.equal((list.match(/POS-000001/g)||[]).length,1);
+  assert.equal((list.match(/REQ1/g)||[]).length,1);
   assert.doesNotMatch(list,/00001<\/td>/);
   const details=render(r.id);
   assert.match(details,/00001<\/td>/);
@@ -189,4 +189,28 @@ test('only owner can activate configured roles and each Operations account has a
   assert.equal((await call(operations.id,undefined,true)).unread,0);
   assert.equal((await call(operations2.id,undefined,true)).unread,1);
   assert.deepEqual((await call(operations2.id)).state.notices[0].readBy,[]);
+});
+
+test('either Finance officer can submit, with exact serial matching and an independent approver',()=>{
+  for(const scans of [[],['00001','extra'],['00002','00002']]){
+    assert.throws(()=>act(state(),{...intake,scans},lead),/unmatched/);
+  }
+  assert.throws(()=>act(state(),intake,{...lead,permissions:[]}),/disabled/);
+  const s=act(state(),intake,lead);
+  assert.deepEqual(visibleNotices(s,officer).map(n=>n.kind),['bankReview']);
+  assert.equal(approve(s,officer).devices.length,2);
+});
+
+test('second Finance rejection closes the allocation in deleted actions without changing custody',()=>{
+  let s=act(stock(),{type:'requestAllocation',rep:rep.id,count:2,bank:'SNB'},operations);
+  const requestId=current(s).id;
+  s=act(s,{type:'openAllocation',requestId},officer);
+  s=act(s,{type:'submitAllocation',requestId,commands:[{type:'action',action:'assign',rep:rep.id,
+    ids:s.devices.map(d=>d.id),note:'Receipt',condition:good}]},officer);
+  s=act(s,{type:'declinePreparedAllocation',requestId,reason:'Wrong devices'},lead);
+  assert.equal(current(s).status,'rejected');
+  assert.ok(s.devices.every(device=>device.status==='warehouse'));
+  const html=renderToStaticMarkup(React.createElement(RejectedBankIntakes,{requests:s.requests,open:()=>{}}));
+  assert.match(html,/REQ2/);
+  assert.match(html,/Wrong devices/);
 });

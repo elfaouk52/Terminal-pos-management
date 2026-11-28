@@ -14,29 +14,16 @@ accounts have read-only access until the administrator assigns an active role.
 
 ## Bank batches
 
-1. The Finance Officer submits a bank receipt or a return to one bank.
-2. The Finance Lead opens the notification and reviews the batch details and
-   totals by bank and model. The lead approves or rejects the entire batch.
-3. A receipt is added to the warehouse after approval. A rejected receipt appears
-   in Trash as a rejected intake and cannot be restored as confirmed inventory.
-   Corrected data can be submitted as a new receipt request.
-4. A return is recorded only after approval. Rejection leaves custody unchanged.
-5. Both Operations users receive an in-app informational notification for each
-   approved bank batch, with counts, bank and timestamp.
+1. Either Finance user uploads the receipt file and scans its serials. Missing, repeated or unexpected serials block a bulk receipt.
+2. The other Finance user reviews the models, quantities, chargers and bank. Approval adds the devices to the warehouse. Rejection files the proposed receipt in Trash.
+3. Bank returns follow the same independent approval. Operations receives an informational notification after a bank batch is approved.
 
 ## Allocation to a representative
 
-1. Either Finance user requests a quantity for a representative in the Assign page.
-2. The other Finance user accepts the request and scans the requested devices.
-   The selected representative is locked. An unknown serial can be reconciled,
-   entered as a proposed new device or removed before submission.
-3. Both Operations users are notified. Either may scan and review the serials.
-   Matched serials are green. Unmatched scans must be removed or resolved before
-   approval. An expected serial can be excluded with a reason, leaving that device
-   out of the approved custody change.
-4. Rejecting the entire prepared batch returns the same request code to Finance with
-   a review note. Finance can revise and resubmit. The application records the
-   reviews and applies custody only after Operations approval.
+1. Operations 1 or 2 selects the bank, representative and quantity. Either Finance user accepts the request and scans the devices.
+2. The other Finance user reviews the prepared serials. Rejection closes the allocation in deleted actions and releases its reservations.
+3. After financial approval either Operations user scans the full batch. A match records custody. Rejection returns the same request to Finance for correction and a fresh independent review.
+4. The super admin selects individual permissions within each role from Settings. Existing shared Operations accounts receive distinct numbered slots.
 
 ## Inventory control center
 
