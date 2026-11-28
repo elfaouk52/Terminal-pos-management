@@ -3,6 +3,8 @@ import {currentCondition} from './engine';
 import {t,translateMessage} from './i18n';
 import {actions,Condition,Device,labels,State,type CustodyRequest} from './engine';
 
+export const scanMovementActions=['maintenance','warehouse','repair','repairFailed','terminate','inspect'];
+
 type Mode='assign'|'intake';
 type Row={serial:string;tid:string;model:string;resolution?:'link'|'register';condition?:Condition};
 const good:Condition={charger:true,screen:'Good',damage:''};
@@ -87,8 +89,8 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  const [error,setError]=useState<{message:string}|null>(null);
  const [bank,setBank]=useState(draft?.bank||allocation?.changes.find(change=>!change.before)?.after.bank||state.banks[0]||''),[warehouse,setWarehouse]=useState(state.warehouses[0]||''),[rep,setRep]=useState(draft?.rep||''),[note,setNote]=useState(draft?.stage==='revision'?draft.commands?.[0]?.note||'':'');
  const [dueDate,setDueDate]=useState('');
- const actionOptions=allowedActions||['assign','maintenance','warehouse','repair','repairFailed','terminate','inspect'];
- const [action,setAction]=useState(draft?'assign':allowedActions?.[0]||(mode==='intake'?'inspect':'assign'));
+ const actionOptions=scanMovementActions.filter(value=>!allowedActions||allowedActions.includes(value));
+ const [action,setAction]=useState(draft?'assign':mode==='intake'?'inspect':'');
  const field=useRef<HTMLInputElement>(null),alert=useRef<HTMLDivElement>(null);
  const entryId=useId();
  const {knownCount,unknown}=scanSummary(state.devices,rows);
@@ -109,6 +111,7 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  function update(serial:string,patch:Partial<Row>){setRows(old=>old.map(row=>row.serial===serial?{...row,...patch}:row))}
  async function send(){
   try{
+   if(!draft&&!actionOptions.includes(action))throw Error('Select a movement');
    const cmd=scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate});
    if(draft&&rows.length!==draft.count)throw Error('Scan the exact quantity requested');
    const result=await submit(draft?{type:'submitAllocation',requestId:allocation.id,commands:cmd.type==='scanBatch'?cmd.commands:[cmd],reason:note}:cmd);
@@ -146,11 +149,10 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  <label><input type="checkbox" checked={c.charger} onChange={e=>update(row.serial,{condition:{...c,charger:e.target.checked}})}/> {t('Charger included')}</label>
  <label>{t('Damage')}<input value={c.damage} maxLength={1000} onChange={e=>update(row.serial,{condition:{...c,damage:e.target.value}})}/></label>
  </fieldset>})}
- {!draft&&(mode==='assign'||hasExisting)&&<label>{t('Action for all scanned devices')}<select value={action} onChange={e=>setAction(e.target.value)}>{actionOptions.map(a=><option key={a} value={a}>{t(actions[a])}</option>)}</select></label>}
- {!draft&&(hasExisting||mode==='assign')&&action==='assign'&&<label>{t('Representative')}<select value={rep} onChange={e=>setRep(e.target.value)}><option value="">{t('Select…')}</option>{state.reps.map(r=><option key={r.id} value={r.id}>{r.name} · {r.code}</option>)}</select></label>}
+ {!draft&&(mode==='assign'||hasExisting)&&<label>{t('Action for all scanned devices')}<select value={action} onChange={e=>setAction(e.target.value)}><option value="" disabled>{t('Select…')}</option>{actionOptions.map(a=><option key={a} value={a}>{t(actions[a])}</option>)}</select></label>}
  {(mode==='intake'||action==='warehouse'||action==='repair')&&<label>{t('Receiving warehouse')}<select value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{state.warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}</select></label>}
  {action==='maintenance'&&<label>{t('Expected service return')}<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
  <label>{t('Receipt / handover reference')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
- <button type="button" onClick={()=>{setReview(false);setError(null)}}>{t('Back to scans')}</button><button type="button" onClick={send}>{t('Submit scanned batch for approval')}</button></>}
+ <button type="button" onClick={()=>{setReview(false);setError(null)}}>{t('Back to scans')}</button><button type="button" disabled={!draft&&!actionOptions.includes(action)} onClick={send}>{t('Submit scanned batch for approval')}</button></>}
  </fieldset></section>
 }

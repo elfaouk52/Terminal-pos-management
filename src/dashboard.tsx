@@ -2,7 +2,7 @@ import {currentCondition} from './engine';
 import {t,translateMessage,workspaceLocale} from './i18n';
 'use client';
 import {WorkspaceSession} from './workspace-session';
-import Scanner from './scanner';
+import Scanner,{scanMovementActions} from './scanner';
 import Maintenance from './maintenance';
 import {permitted,staffTitles,type StaffRole} from './account-permissions';
 import {Bell} from 'lucide-react';
@@ -54,7 +54,7 @@ export default function Dashboard(){
  const canMaintain=movementAllowed(data,actingIdentity,'repair');
  const canManageSettings=data.roleWorkflow?actingIdentity?.role==='Owner':canEdit;
  const canManageReps=canManageSettings||(permitted(actingIdentity,'representatives')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers');
- const scanActions=['assign','maintenance','warehouse','repair','repairFailed','terminate','inspect']
+ const scanActions=scanMovementActions
   .filter(action=>movementAllowed(data,actingIdentity,action));
  const allocation=data.requests?.find(request=>request.id===preparing);
  const [code,setCode]=useState(''),[phone,setPhone]=useState(''),[city,setCity]=useState('');
@@ -228,7 +228,7 @@ export default function Dashboard(){
   canMove={!busy&&movementOptions(matchingSelection).some(([key])=>!preferredAction||key===preferredAction)&&!matchingSelection.some(id=>index.pendingByDevice.has(id))}
   openAction={()=>openAction(matchingSelection,selectedAction)} openDevice={setDetail} openRequest={showRequest} location={location} download={download}/>}
  {page==='Maintenance'&&<Maintenance state={data} canEdit={canMaintain} busy={busy} submit={save} viewDevice={setDetail}/>}
- {modal==='scanAssign'&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label={t("Assign devices")}><div className="modalhead"><h2>{t("Assign devices")}</h2><button disabled={busy} onClick={()=>setModal('')}>{t("Close")}</button></div>{error&&<p role="alert">{translateMessage(error)}</p>}<Scanner mode="assign" state={data} busy={busy} submit={saveForScanner} allowedActions={data.roleWorkflow?scanActions:undefined}/></section></div>}
+ {modal==='scanAssign'&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label={t("Assign devices")}><div className="modalhead"><h2>{t("Assign devices")}</h2><button disabled={busy} onClick={()=>setModal('')}>{t("Close")}</button></div>{error&&<p role="alert">{translateMessage(error)}</p>}<Scanner mode="assign" state={data} busy={busy} submit={saveForScanner} allowedActions={scanActions}/></section></div>}
  {page==='Assign'&&!data.roleWorkflow&&<div className="notice"><Package size={18}/><span>{t("Select devices in the table or use Assign devices to scan serials and assign from a warehouse, return custody to a warehouse, or send to / receive from maintenance. A device with a representative must return to a warehouse before assignment to another representative. Confirmed custody changes only after approval by a different finance or operations manager. Pending requests reserve the devices.")}</span></div>}
  {page==='Approvals'&&<section className="panel">
   {!openRequest&&<div className="sectionhead"><div><h2>{t('Manager approvals')}</h2>
