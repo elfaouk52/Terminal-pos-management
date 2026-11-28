@@ -1,4 +1,4 @@
-import {rolePermissions,type Permission} from '../src/account-permissions';
+import {isStaffRole,rolePermissions,type Permission} from '../src/account-permissions';
 export const ownerEmail = 'omar.helmy@arrabtel.com';
 export const roles = ['Viewers', 'DeviceManagers', 'FinanceManagers', 'FinanceLead', 'FinanceOfficer', 'OperationsManagers','Operations1','Operations2'] as const;
 export type UserRole = typeof roles[number];
@@ -16,14 +16,14 @@ export async function ownerSubject(provider:DirectoryProvider) {
 export async function userChange(users:Profile[], command:any, provider:DirectoryProvider) {
   const name = typeof command.name==='string' ? command.name.trim() : '';
   const email = typeof command.email==='string' ? command.email.trim().toLowerCase() : '';
-  if (!name || name.length>120 || !roles.includes(command.role) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || email===ownerEmail)
+  if (!name || name.length>120 || !isStaffRole(command.role) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || email===ownerEmail)
     throw Error('Enter a valid name, email and platform role.');
   const current = users.find(u=>u.email===email);
   const permissions=command.permissions??rolePermissions(command.role);
   if(!Array.isArray(permissions)||permissions.some(key=>!rolePermissions(command.role).includes(key)))throw Error('Invalid account permissions');
   const access=command.permissions!==undefined?{permissions}:current?.permissions?{permissions:rolePermissions(command.role)}:{};
-  if(['Operations1','Operations2','FinanceLead','FinanceOfficer'].includes(command.role) && users.some(u=>u.role===command.role&&u.sub!==current?.sub))
-    throw Error('This Finance role is already assigned to an account.');
+  if(users.some(u=>u.role===command.role&&u.sub!==current?.sub))
+    throw Error('This role is already assigned to an account.');
   if(command.type==='editUser'){
     if(!current)throw Error('Account not found.');
     return {profile:{...current,...access,name,role:command.role},invite:false};
@@ -42,7 +42,7 @@ export function prepareAccounts(source:any, ownerSub:string|null, activeSub:stri
   const accounts:AccountPreference[]=(source.accountPreferences||[]).map(a=>({...a}));
   const profiles:Profile[]=(source.users||[]).map(u=>({...u}));
   let changed=false;
-  const legacyOps=profiles.filter(person=>source.state?.roleWorkflow&&person.role==='OperationsManagers').sort((a,b)=>a.sub.localeCompare(b.sub));
+  const legacyOps=profiles.filter(person=>person.role==='OperationsManagers').sort((a,b)=>a.sub.localeCompare(b.sub));
   for(const person of legacyOps){
     const free=(['Operations1','Operations2'] as const).find(role=>!profiles.some(profile=>profile.role===role));
     if(free){person.role=free;changed=true;}

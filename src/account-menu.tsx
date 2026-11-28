@@ -4,11 +4,9 @@ import React,{useState} from 'react';
 import {apiFetch,signOut} from './auth';
 
 import {Settings} from 'lucide-react';
-import {permissionLabels,rolePermissions,type Permission} from './account-permissions';
-const titles={Viewers:'Viewer',DeviceManagers:'Device manager',OperationsManagers:'Operations manager',FinanceManagers:'Finance manager',FinanceLead:'Finance officer 1',FinanceOfficer:'Finance officer 2',Operations1:'Operations officer 1',Operations2:'Operations officer 2'};
-type Role=keyof typeof titles;
-type Profile={sub:string;code:string;email:string;name:string;permissions?:Permission[];role:Role};
-const blank={name:'',email:'',role:'Viewers' as Role,permissions:[] as Permission[]};
+import {staffTitles,isStaffRole,type StaffRole,permissionLabels,rolePermissions,type Permission} from './account-permissions';
+type Profile={sub:string;code:string;email:string;name:string;permissions?:Permission[];role:string};
+const blank={name:'',email:'',role:'' as StaffRole|'',permissions:[] as Permission[]};
 export default function AccountMenu({identity,onChange}:{identity:any;onChange:()=>unknown}){
  const language=useLanguage();
  React.useEffect(()=>{if(identity?.preferredLanguage)setLanguage(identity.preferredLanguage)},[identity?.id,identity?.preferredLanguage]);
@@ -27,8 +25,8 @@ export default function AccountMenu({identity,onChange}:{identity:any;onChange:(
  const [form,setForm]=useState(blank),[editing,setEditing]=useState(false);
  const [newRoles,setNewRoles]=useState(false);
  const [settings,setSettings]=useState(false);
- const roleOptions=Object.entries(titles).filter(([role])=>role!=='OperationsManagers'&&(!newRoles||!['DeviceManagers','FinanceManagers'].includes(role)));
- const ready=['FinanceLead','FinanceOfficer'].every(role=>users.filter(user=>user.role===role).length===1)&&users.filter(u=>u.role.startsWith('Operations')).length===2;
+ const roleOptions=Object.entries(staffTitles);
+ const ready=roleOptions.every(([role])=>users.filter(user=>user.role===role).length===1);
  async function sync(command?:any){
   setBusy(true);setNotice('');
   try{
@@ -46,11 +44,11 @@ export default function AccountMenu({identity,onChange}:{identity:any;onChange:(
  <form onSubmit={e=>{e.preventDefault();void sync({...form,type:editing?'editUser':'addUser'})}}>
  <label>{t("Name")}<input required maxLength={120} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
  <label>{t("Email")}<input type="email" required disabled={editing} value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
- <label>{t("Role")}<select value={form.role} onChange={e=>setForm({...form,role:e.target.value as Role,permissions:rolePermissions(e.target.value)})}>{roleOptions.map(([id,label])=><option key={id} value={id}>{t(label)}</option>)}</select></label>
+ <label>{t("Role")}<select required value={form.role} onChange={e=>setForm({...form,role:e.target.value as StaffRole,permissions:rolePermissions(e.target.value)})}><option value="" disabled>{t("Select…")}</option>{roleOptions.map(([id,label])=><option key={id} value={id} disabled={users.some(user=>user.role===id&&(!editing||user.email!==form.email))}>{t(label)}</option>)}</select></label>
  {rolePermissions(form.role).length>0&&<fieldset className="permission-list"><legend>{t("Permissions")}</legend>{rolePermissions(form.role).map(key=><label key={key}><input type="checkbox" checked={form.permissions.includes(key)} onChange={e=>setForm({...form,permissions:e.target.checked?[...form.permissions,key]:form.permissions.filter(p=>p!==key)})}/>{t(permissionLabels[key])}</label>)}</fieldset>}
  <button disabled={busy} className="primary">{editing?t('Save permissions'):t('Add user')}</button>{editing&&<button type="button" onClick={()=>{setEditing(false);setForm(blank)}}>{t("Cancel edit")}</button>}
  </form><p role="status">{t(notice)}</p><button disabled={busy} onClick={()=>sync()}>{t("Refresh users")}</button>
- {users.map(u=><article key={u.sub}><strong>{u.name}</strong><p>{u.email} · {t(newRoles&&['DeviceManagers','FinanceManagers'].includes(u.role)?'Viewer':titles[u.role])}</p><small>{u.code}</small>
- <button disabled={busy} onClick={()=>{setEditing(true);setForm({name:u.name,email:u.email,permissions:u.permissions??rolePermissions(u.role),role:roleOptions.some(([id])=>id===u.role)?u.role:'Viewers'})}}>{t("Edit")}</button>
- <button disabled={busy} onClick={()=>sync({type:'inviteUser',sub:u.sub})}>{t("Resend invitation")}</button></article>)}</section></div>}</>;
+ {users.map(u=><article key={u.sub}><strong>{u.name}</strong><p>{u.email} · {t(isStaffRole(u.role)?staffTitles[u.role]:'Role assignment required')}</p><small>{u.code}</small>
+ <button disabled={busy} onClick={()=>{setEditing(true);setForm({name:u.name,email:u.email,permissions:u.permissions??rolePermissions(u.role),role:isStaffRole(u.role)?u.role:''})}}>{t("Edit")}</button>
+ <button disabled={busy||!isStaffRole(u.role)} onClick={()=>sync({type:'inviteUser',sub:u.sub})}>{t("Resend invitation")}</button></article>)}</section></div>}</>;
 }

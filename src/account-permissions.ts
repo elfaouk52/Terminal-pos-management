@@ -19,3 +19,11 @@ export function commandPermission(c:any):Permission|undefined {
 export function permitted(identity:{permissions?:Permission[]}|null|undefined,key:Permission){
   return !identity?.permissions || identity.permissions.includes(key);
 }
+
+export const staffTitles = {
+  FinanceLead:'Finance officer 1', FinanceOfficer:'Finance officer 2',
+  Operations1:'Operations officer 1', Operations2:'Operations officer 2',
+} as const;
+export type StaffRole = keyof typeof staffTitles;
+export const isStaffRole = (role:unknown):role is StaffRole =>
+  typeof role==='string' && Object.hasOwn(staffTitles,role);

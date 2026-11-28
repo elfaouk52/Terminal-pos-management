@@ -4,7 +4,7 @@ import {t,translateMessage,workspaceLocale} from './i18n';
 import {WorkspaceSession} from './workspace-session';
 import Scanner from './scanner';
 import Maintenance from './maintenance';
-import {permitted} from './account-permissions';
+import {permitted,staffTitles,type StaffRole} from './account-permissions';
 import {Bell} from 'lucide-react';
 import AccountMenu from './account-menu';
 import {noActionDateFilter,type ActionDateFilter} from './last-action-filter';
@@ -37,7 +37,7 @@ export default function Dashboard(){
  const session=useRef(new WorkspaceSession());
  const [data,setData]=useState<State>(emptyState()),[revision,setRevision]=useState(0),[demo,setDemo]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[toast,setToast]=useState(''),[page,setPage]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('view')==='approvals'?'Approvals':'Overview'),[selected,setSelected]=useState<string[]>([]),[modal,setModal]=useState(''),[detail,setDetail]=useState<string|null>(null),[mobile,setMobile]=useState(false);
  const [identity,setIdentity]=useState<(Identity&{canEdit?:boolean})|null>(null);
- const [demoRole,setDemoRole]=useState<'DeviceManagers'|'OperationsManagers'>('DeviceManagers');
+ const [demoRole,setDemoRole]=useState<StaffRole>('FinanceLead');
  const [openRequest,setOpenRequest]=useState('');
  const [preparing,setPreparing]=useState('');
  const [unread,setUnread]=useState(0);
@@ -47,7 +47,7 @@ export default function Dashboard(){
  const [movementRoute,setMovementRoute]=useState(0);
  const [requestKindFilter,setRequestKindFilter]=useState('all');
  const [requestFilter,setRequestFilter]=useState('pending'),[editRep,setEditRep]=useState('');
- const actingIdentity:Identity|null=demo?{id:demoRole==='DeviceManagers'?'demo-maker':'demo-checker',name:'Demo '+demoRole,role:demoRole,canEdit:true}:identity;
+ const actingIdentity:Identity|null=demo?{id:'demo-'+demoRole,name:t(staffTitles[demoRole]),role:demoRole==='FinanceLead'||demoRole==='FinanceOfficer'?demoRole:'OperationsManagers',canEdit:true}:identity;
  const canEdit=demo||(!loading&&!!identity?.canEdit);
  const canRequestAllocation=permitted(actingIdentity,'request')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers';
  const canIntake=movementAllowed(data,actingIdentity,'intake');
@@ -194,14 +194,14 @@ export default function Dashboard(){
   </>}
   actions={<>
    {page==='Overview'&&!demo&&<button disabled={busy||loading} onClick={()=>{
-    session.current.invalidate();setData(demoState());setDemo(true);setError('');setSelected([]);
+    session.current.invalidate();setData({...demoState(),roleWorkflow:true});setDemo(true);setError('');setSelected([]);
    }}>{t('Explore demo')}</button>}
    {!loading&&!demo&&<button disabled={busy} onClick={refreshWorkflow}><RefreshCw size={16}/>{t('Refresh')}</button>}
    {canIntake&&['Overview','Terminals'].includes(page)&&<button className="primary" onClick={receive}><Plus size={17}/>{t('Receive devices')}</button>}
    {page==='Assign'&&!preparing&&scanActions.length>0&&<button className="primary" onClick={()=>{setError('');setModal('scanAssign')}}>
     <Plus size={17}/>{t(data.roleWorkflow?'Scan movement':'Assign devices')}</button>}
   </>}>
- {demo?<div className="notice demo"><b>{t("Demo workspace")}</b><select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>setDemoRole(e.target.value as any)}><option value="DeviceManagers">{t("Device manager")}</option><option value="OperationsManagers">{t("Operations manager")}</option></select><span>{t("Sample records only. Changes here are not saved to your company inventory.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);refresh();setSelected([]);setDetail(null)}}>{t("Return to live workspace")}</button></div>:null}
+ {demo?<div className="notice demo"><b>{t("Demo workspace")}</b><select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>setDemoRole(e.target.value as any)}>{Object.entries(staffTitles).map(([value,title])=><option key={value} value={value}>{t(title)}</option>)}</select><span>{t("Sample records only. Changes here are not saved to your company inventory.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);refresh();setSelected([]);setDetail(null)}}>{t("Return to live workspace")}</button></div>:null}
  {error&&!modal&&<div className="error" role="alert">{translateMessage(error)} <button disabled={busy||loading} onClick={()=>demo?setError(''):refresh()}>{t("Refresh")}</button>{error.includes('Sign in')&&<a href="/">{t("Sign in again")}</a>}</div>}{loading&&!demo&&<p className="loading">{t("Loading your cloud workspace…")}</p>}
  {(demo||identity)&&<>
  {page==='Overview'&&<WorkspaceHome state={data} index={index} stock={stock} queue={myQueue} pending={pending} canReceive={canIntake}
@@ -244,7 +244,7 @@ export default function Dashboard(){
  {page==='Movements'&&<MovementRegister key={movementRoute} state={data} index={index} focus={activity} change={setActivity}
   location={location} openDevice={setDetail} openRequest={showRequest} exportCSV={download} approvalView={approvalView}/>}
  {page==='Representatives'&&<section className="panel"><div className="sectionhead"><div><h2>{t("Representatives & custody")}</h2><p>{t("Every representative belongs to a sales region")}</p></div><button disabled={!canManageReps} className="primary" onClick={()=>{setEditRep('');setKind('reps');setName('');setCode('');setPhone('');setCity('');setModal('settings')}}><Plus size={16}/> {t("Add representative")}</button></div>{canManageReps&&<RepresentativeImport state={data} busy={busy} submit={save}/>}<div className="repgrid">{data.reps.map(r=><div className="repcard" key={r.id}><div className="avatar pale">{r.name.charAt(0)}</div><h3>{r.name}</h3><p>{t(r.region)} · {r.city||t('City not recorded')}</p><p>{t("Code:")} {r.code||'Not recorded'}<br/>{t("Phone:")} {r.phone||'Not recorded'}</p><strong>{index.tracked.filter(d=>d.status==='assigned'&&d.rep===r.id).length}</strong><small>{t("devices in custody")}</small><button disabled={!canManageReps} onClick={()=>{setEditRep(r.id);setKind('reps');setName(r.name);setCode(r.code||'');setPhone(r.phone||'');setCity(r.city||'');setRegion(r.region);setModal('settings')}}>{t("Edit representative")}</button><button onClick={()=>showInventory({status:'assigned',scope:{rep:r.id}})}>{t("View assigned devices")} <ArrowUpRight size={16}/></button></div>)}{!data.reps.length&&<div className="empty"><Users size={32}/><h3>{t("Add your sales team")}</h3><p>{t("Create representatives before assigning devices.")}</p></div>}</div></section>}
- {page==='Settings'&&<><div className="notice"><ShieldCheck size={18}/><span>{t(data.roleWorkflow?'Each Finance officer needs the other officer’s approval. Operations verifies the allocated serials.':'Device managers and operations managers can add, edit and view records. Each device operation needs approval from a different finance or operations manager. Representative records are separate from login accounts.')}</span></div><div className="settingsgrid">{['banks','warehouses','regions'].map(k=><section className="panel" key={k}><div className="sectionhead"><h2>{t(k)}</h2><button disabled={!canManageSettings} onClick={()=>{setEditRep('');setKind(k);setName('');setModal('settings')}}><Plus size={15}/> {t("Add")}</button></div><div className="settinglist">{data[k as 'banks'].map(n=><div key={n}><Building2 size={17}/>{t(n)}<CheckCircle2 size={15}/></div>)}</div></section>)}</div></>}
+ {page==='Settings'&&<><div className="notice"><ShieldCheck size={18}/><span>{t(data.roleWorkflow?'Each Finance officer needs the other officer’s approval. Operations verifies the allocated serials.':'Configure one Finance Lead, one Finance Officer and two Operations accounts first.')}</span></div><div className="settingsgrid">{['banks','warehouses','regions'].map(k=><section className="panel" key={k}><div className="sectionhead"><h2>{t(k)}</h2><button disabled={!canManageSettings} onClick={()=>{setEditRep('');setKind(k);setName('');setModal('settings')}}><Plus size={15}/> {t("Add")}</button></div><div className="settinglist">{data[k as 'banks'].map(n=><div key={n}><Building2 size={17}/>{t(n)}<CheckCircle2 size={15}/></div>)}</div></section>)}</div></>}
  {page==='Reports'&&<InventoryAnalytics state={data} index={index} inventory={showInventory} activity={showActivity}/>}
  </>}
  <footer><span>{t("ARRAB TERMINAL OPERATIONS")}</span><span><ShieldCheck size={13}/> {demo?t('Isolated demo session'):t('Cloud records · Private access')} {t("· Riyadh time")}</span></footer></WorkspaceShell>
