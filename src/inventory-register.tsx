@@ -61,6 +61,7 @@ export default function InventoryRegister({
     <div className="toolbar inventory-searchbar">
       <div className="search"><Search size={17}/><input aria-label={t('Search terminals')} placeholder={t('Search TID, serial or representative…')}
         value={filters.query||''} onChange={event=>update({...filters,query:event.target.value})}/></div>
+    </div><div className="filter-strip"><div className="toolbar inventory-searchbar">
       <label>{t('Status')}<select value={filters.status||''} onChange={event=>update({...filters,status:(event.target.value||undefined) as InventoryStatus|undefined})}>
         <option value="">{t('All statuses')}</option>
         {inventoryStatuses.map(status=><option key={status} value={status}>{statusTitle(status)}</option>)}
@@ -75,7 +76,7 @@ export default function InventoryRegister({
       {hasFilters&&<button onClick={clear}>{t('Clear inventory filters')}</button>}
     </div>
     <InventoryScopeControls state={state} index={index} scope={filters.scope||{}} change={scopeChanged}/>
-    <LastActionFilter value={dates} onChange={onDates}/>
+    <LastActionFilter value={dates} onChange={onDates}/></div>
     {chosen.length>0&&<div className="selection">
       <b>{chosen.length} {t('selected')}</b>
       <button disabled={!canMove} onClick={openAction}>{t(actionLabel)} <ArrowUpRight size={15}/></button>

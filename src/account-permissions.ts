@@ -1,0 +1,21 @@
+export const permissionLabels = {
+  receive:'Receive devices', bankReturn:'Return to bank', request:'Request devices for a representative',
+  prepare:'Allocation scan', review:'Approvals', movement:'Scan movement', representatives:'Representatives',
+};
+export type Permission = keyof typeof permissionLabels;
+export function rolePermissions(role:string):Permission[] {
+  if(['FinanceLead','FinanceOfficer'].includes(role))return ['receive','bankReturn','prepare','review','movement'];
+  if(['OperationsManagers','Operations1','Operations2'].includes(role))return ['request','review','movement','representatives'];
+  return [];
+}
+export function commandPermission(c:any):Permission|undefined {
+  if(c.type==='requestAllocation')return 'request';
+  if(['openAllocation','submitAllocation','rejectAllocationRequest'].includes(c.type))return 'prepare';
+  if(['approve','reject','checkAllocation','declinePreparedAllocation','returnAllocation','confirmAllocation'].includes(c.type))return 'review';
+  if(c.type==='action')return c.action==='terminate'?'bankReturn':'movement';
+  if(c.type==='intake')return 'receive';
+  if(c.type==='settings'&&['repImport','reps'].includes(c.kind))return 'representatives';
+}
+export function permitted(identity:{permissions?:Permission[]}|null|undefined,key:Permission){
+  return !identity?.permissions || identity.permissions.includes(key);
+}

@@ -32,7 +32,7 @@ test('self, same-role, missing and invalid identity cannot decide or mutate',()=
  assert.throws(()=>run(emptyState(),intake,{...dm,role:null,canEdit:true}),/manager/);
 });
 test('operations requests can be reviewed by a distinct finance manager',()=>{
- const p=run(emptyState(),intake,om);assert.equal(decide(p,'approve','',{...dm,role:'FinanceManagers'}).devices.length,1);
+ assert.throws(()=>run(emptyState(),intake,om),/role cannot/);const s=stock();const p=run(s,move(s,'inspect'),om);assert.equal(decide(p,'approve','',{...dm,role:'FinanceManagers'}).devices.length,1);
 });
 test('direct transfer and reassignment before approved warehouse return are blocked',()=>{
  let s=stock();s=decide(run(s,move(s,'assign',{rep:s.reps[0].id})));

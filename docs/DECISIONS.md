@@ -13,7 +13,7 @@
 
 ### Permissions
 - The designated owner manages invitations, unique operator codes and roles.
-- With the new roles active, the Finance Lead approves complete bank batches submitted by the Finance Officer. An independent Operations reviewer verifies the serials for Finance allocations. Partial decisions affect only the selected devices in workflows that support them.
+- With the new roles active, either Finance officer approves complete bank batches submitted by the other. An independent Operations reviewer verifies the serials for Finance allocations. Partial decisions affect only the selected devices in workflows that support them.
 - A replacement serial stays attached to the same terminal ID and its prior serial remains in history.
 
 ### Deployment

@@ -12,7 +12,7 @@ test('scanner accepts consecutive keyboard lines, preserves zeros and deduplicat
 test('unknown serial resolves by bank and unchanged TID, preserving condition in proposal',()=>{
  const rows=[{serial:'newserial',tid:'0001',model:''}];
  assert.equal(matchScan(state.devices,rows[0],'Al Rajhi'),undefined);
- const command=scannerCommand(state,rows,options);assert.deepEqual(command.replacements,[{id:'device',tid:'0001',serial:'newserial'}]);assert.deepEqual(command.conditions.device,device.condition);assert.equal(device.serial,'old');
+ const command=scannerCommand(state,rows,options);assert.deepEqual(command.replacements,[{id:'device',tid:'0001',serial:'newserial'}]);assert.deepEqual(command.conditions.device,{...device.condition,screen:'Broken'});assert.equal(device.serial,'old');
  assert.throws(()=>scannerCommand(state,[...rows,{...rows[0],serial:'another'}],options),/Multiple/);
 });
 test('mixed bank receipt produces one atomic command for new intake and matched devices',()=>{

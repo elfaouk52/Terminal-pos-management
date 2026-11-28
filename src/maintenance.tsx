@@ -1,3 +1,4 @@
+import {currentCondition} from './engine';
 import {t,workspaceLocale} from './i18n';
 import React, {useState} from 'react';
 import {Condition, Device, Event, State, isMaintenanceOverdue} from './engine';
@@ -44,7 +45,7 @@ function FollowUp({device,warehouses,busy,submit,cancel}: {
   const [warehouse,setWarehouse] = useState(warehouses[0] || '');
   const [dueDate,setDueDate] = useState(device.service?.dueDate || '');
   const [serial,setSerial] = useState(device.serial);
-  const [condition,setCondition] = useState<Condition>(device.condition);
+  const [condition,setCondition] = useState<Condition>(currentCondition(device.condition));
   const [note,setNote] = useState('');
 
   async function onSubmit(event:React.FormEvent) {
@@ -70,8 +71,8 @@ function FollowUp({device,warehouses,busy,submit,cancel}: {
           </select></label>
           <label>{t("Returned serial")}<input required maxLength={150} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
         </> : <label>{t("Expected return date")}<input type="date" required={action==='inspect'} value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
-        <label>{t("Screen")}<select value={t(condition.screen)} onChange={e=>setCondition({...condition,screen:e.target.value})}>
-          {['Good','Cracked','Broken'].map(s=><option key={s} value={s}>{t(s)}</option>)}
+        <label>{t("Screen")}<select value={condition.screen} onChange={e=>setCondition({...condition,screen:e.target.value})}>
+          {['Good','Broken'].map(s=><option key={s} value={s}>{t(s)}</option>)}
         </select></label>
         <label>{t("Charger")}<select value={condition.charger?'included':'missing'} onChange={e=>setCondition({...condition,charger:e.target.value==='included'})}>
           <option value="included">{t("Included")}</option><option value="missing">{t("Missing")}</option>
@@ -137,7 +138,8 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
       <div className="sectionhead"><h2>{t("Maintenance register")}</h2>
         <ReportExport filename="arrab-maintenance.xlsx" title="Maintenance" count={rows.length} getRows={reportRows}/>
       </div>
-      <div className="toolbar" role="group" aria-label={t("Maintenance view")}>
+      <div className="toolbar"><input aria-label={t("Search maintenance")} placeholder={t("Search TID, serial, model or bank")} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
+      </div><div className="filter-strip">      <div className="toolbar" role="group" aria-label={t("Maintenance view")}>
         {[
           ['active','In maintenance',current.length],
           ['overdue','Overdue',current.filter(d=>isMaintenanceOverdue(d)).length],
@@ -146,12 +148,11 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
         ].map(([id,title,count])=><button key={id} className={filter===id?'primary':''} aria-pressed={filter===id}
           onClick={()=>{setFilter(String(id));setEditing('');setPage(0)}}>{t(String(title))} ({count})</button>)}
       </div>
-      <div className="toolbar"><input aria-label={t("Search maintenance")} placeholder={t("Search TID, serial, model or bank")} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>
-        <select aria-label={t("Maintenance approval status")} value={approval} onChange={e=>{setApproval(e.target.value);setPage(0)}}>
+      <div className="toolbar">        <select aria-label={t("Maintenance approval status")} value={approval} onChange={e=>{setApproval(e.target.value);setPage(0)}}>
           <option value="all">{t("All approval statuses")}</option>{['pending','approved','rejected'].map(s=><option key={s} value={s}>{t(s)}</option>)}
         </select>
       </div>
-      <div className="tablewrap"><table><thead><tr><th>{t("Terminal / serial")}</th><th>{t("Service status")}</th>
+      </div><div className="tablewrap"><table><thead><tr><th>{t("Terminal / serial")}</th><th>{t("Service status")}</th>
         <th>{filter==='repaired'?t('Received'):t('Sent')}</th><th>{t("Expected return")}</th><th>{t("Condition")}</th><th>{t("Service note")}</th><th>{t("Approval")}</th><th/></tr></thead>
         <tbody>{rows.slice(visiblePage*size,(visiblePage+1)*size).map(row=><tr key={row.key}>
           <td><button className="textbutton mono" onClick={()=>viewDevice(row.device.id)}>{row.device.tid}</button><small>{row.device.serial}</small></td>

@@ -34,7 +34,7 @@ export default function InventoryAnalytics({state,index,inventory,activity}: {
         <ReportExport filename="arrab-inventory-analysis.xlsx" title="Inventory analysis" count={breakdown.length}
           getRows={()=>[headings.map(t),...breakdown.map(row=>[dimensionTitle(index,dimension,row.value),...figures(row)]),[t('Total'),...figures(total)]]}/>
       </div>
-      <InventoryScopeControls state={state} index={index} scope={scope} change={setScope}/>
+      <div className="filter-strip"><InventoryScopeControls state={state} index={index} scope={scope} change={setScope}/>
       <div className="toolbar analytics-group">
         <label>{t('Group inventory by')}<select value={dimension} onChange={event=>setDimension(event.target.value as InventoryDimension)}>
           {inventoryDimensions.map(value=><option value={value} key={value}>{t(dimensionLabels[value])}</option>)}
@@ -42,7 +42,7 @@ export default function InventoryAnalytics({state,index,inventory,activity}: {
         {Object.keys(scope).length>0&&<button onClick={()=>setScope({})}>{t('Clear inventory filters')}</button>}
         <button onClick={()=>inventory({scope})}>{t('Open matching inventory')}</button>
       </div>
-      <div className="tablewrap"><table>
+      </div><div className="tablewrap"><table>
         <thead><tr>{headings.map(heading=><th key={heading} scope="col">{t(heading)}</th>)}</tr></thead>
         <tbody>{breakdown.map(row=>{
           const focused={...scope,[dimension]:row.value};
@@ -86,14 +86,14 @@ function ConfirmedActivity({state,activity}: {state:State;activity:(filter:Activ
       <ReportExport filename="arrab-confirmed-activity.xlsx" title="Confirmed activity" count={events.length}
         getRows={()=>[[t('Movement type'),t('Movement count')],...summary.map(row=>[movementTitle(row.type),row.count]),[t('Total'),events.length]]}/>
     </div>
-    <LastActionFilter value={dates} onChange={setDates} label="Movement date"/>
+    <div className="filter-strip"><LastActionFilter value={dates} onChange={setDates} label="Movement date"/>
     <div className="toolbar">
       <label>{t('Bank')}<select value={bank} onChange={event=>setBank(event.target.value)}>
         <option value="">{t('All banks')}</option>{banks.map(value=><option key={value} value={value}>{t(value)}</option>)}
       </select></label>
       <button disabled={!ready||!events.length} onClick={()=>activity({dates,bank,confirmed:true})}>{t('Open confirmed movements')} ({events.length})</button>
     </div>
-    <div className="operations-section-body activity-bars">
+    </div><div className="operations-section-body activity-bars">
       {!ready&&<p className="operations-empty">{t('Choose both dates to analyze this period')}</p>}
       {ready&&!events.length&&<p className="operations-empty">{t('No confirmed movements in this period')}</p>}
       {events.length>0&&summary.filter(row=>row.count).map(row=>
