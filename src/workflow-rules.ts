@@ -1,0 +1,94 @@
+import type {CustodyRequest, Device, Identity, ManagerRole, State} from './engine';
+
+export const financeRoles = ['FinanceLead', 'FinanceOfficer'] as const;
+export type FinanceRole = typeof financeRoles[number];
+export function isFinance(role: ManagerRole | null | undefined): role is FinanceRole {
+  return role === 'FinanceLead' || role === 'FinanceOfficer';
+}
+
+export const serialKey = (value: string) => value.trim().toLowerCase();
+export const requestCode = (request: CustodyRequest) => request.code || 'POS-' + request.id.slice(0, 12).toUpperCase();
+export const isBankReceipt = (request: CustodyRequest) => request.command.type === 'intake' && !request.command.action;
+export const isBankReturn = (request: CustodyRequest) => request.command.type === 'action' && request.command.action === 'terminate';
+export const isBankRequest = (request: CustodyRequest) => isBankReceipt(request) || isBankReturn(request);
+
+export type NoticeKind = 'bankReview' | 'bankReceived' | 'bankReturned' | 'financeReview' |
+  'allocationReview' | 'allocationPreparing' | 'allocationDeclined' | 'allocationReady' |
+  'allocationRevision' | 'allocationApproved' | 'movementReview';
+export type WorkflowNotice = {
+  id: string;
+  requestId: string;
+  kind: NoticeKind;
+  at: string;
+  roles: ManagerRole[];
+  readBy?: string[];
+};
+
+export function visibleNotices(state: State, identity: Identity) {
+  return (state.notices || []).filter(notice => identity.role && notice.roles.includes(identity.role));
+}
+
+export function movementAllowed(state: State, identity: Identity | null | undefined, action: string) {
+  if (!identity?.role) return false;
+  if (!state.roleWorkflow) return !isFinance(identity.role);
+  if (action === 'intake' || action === 'terminate') return identity.role === 'FinanceOfficer';
+  if (action === 'assign') return false;
+  if (action === 'archive' || action === 'restore') return identity.role === 'Owner';
+  return identity.role === 'OperationsManagers' || isFinance(identity.role);
+}
+
+export function movementReviewer(request: CustodyRequest, state: Pick<State,'roleWorkflow'>): ManagerRole | null {
+  if (!state.roleWorkflow) return null;
+  if (request.flow === 'bank' || isBankRequest(request) || request.role === 'FinanceOfficer') return 'FinanceLead';
+  if (request.role === 'FinanceLead') return 'OperationsManagers';
+  return 'FinanceLead';
+}
+
+export function mayDecideMovement(request: CustodyRequest, identity: Identity | null | undefined, state: Pick<State,'roleWorkflow'>) {
+  if (!identity?.id || !identity.role || identity.id === request.actorId || request.status !== 'pending' || request.allocation) return false;
+  if (state.roleWorkflow && request.command.action === 'assign') return false;
+  const reviewer = movementReviewer(request, state);
+  return reviewer ? identity.role === reviewer : ['FinanceManagers', 'OperationsManagers'].includes(identity.role);
+}
+
+export function mayPrepareAllocation(request: CustodyRequest, identity: Identity | null | undefined) {
+  const a = request.allocation;
+  if (!a || !identity?.id || !isFinance(identity.role)) return false;
+  return a.stage === 'requested' ? identity.id !== request.actorId
+    : a.stage === 'revision' || (a.stage === 'preparing' && identity.id === a.preparedBy);
+}
+
+export function mayReviewAllocation(request: CustodyRequest, identity: Identity | null | undefined) {
+  return request.allocation?.stage === 'operations' && identity?.role === 'OperationsManagers' &&
+    !!identity.id && identity.id !== request.actorId && identity.id !== request.allocation.preparedBy;
+}
+
+export function batchTotals(devices: Device[]) {
+  const groups = new Map<string, {bank:string; model:string; devices:number; chargers:number}>();
+  let chargers = 0;
+  for (const device of devices) {
+    const key = JSON.stringify([device.bank, device.model]);
+    let group = groups.get(key);
+    if (!group) {
+      group = {bank: device.bank, model: device.model, devices: 0, chargers: 0};
+      groups.set(key, group);
+    }
+    group.devices++;
+    if (device.condition.charger) {
+      group.chargers++;
+      chargers++;
+    }
+  }
+  return {devices: devices.length, chargers, groups: [...groups.values()]};
+}
+
+export function matchAllocationScans(request: CustodyRequest, scans: string[], excluded: string[]) {
+  const expected = new Map(request.changes.map(change => [serialKey(change.after.serial), change]));
+  const scanned = new Set(scans.map(serialKey));
+  const exclusions = new Set(excluded.map(serialKey));
+  const unexpected = [...scanned].filter(serial => !expected.has(serial) || exclusions.has(serial));
+  const invalidExclusions = [...exclusions].filter(serial => !expected.has(serial));
+  const missing = [...expected.keys()].filter(serial => !scanned.has(serial) && !exclusions.has(serial));
+  const verified = [...expected].filter(([serial]) => scanned.has(serial) && !exclusions.has(serial)).map(([, change]) => change);
+  return {unexpected, invalidExclusions, missing, verified};
+}

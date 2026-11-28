@@ -1,0 +1,14 @@
+.request-details-body, .operations-scan { padding: 0 1.25rem 1.25rem; }
+.request-details-body > *, .operations-scan > * { margin-block: .85rem; }
+.batch-total, .batch-actions, .batch-input { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.batch-total strong { background: var(--arrab-pale, #eef6fb); border-radius: .5rem; padding: .5rem .8rem; }
+.batch-input input { flex: 1 1 13rem; }
+.batch-scan-list { padding: 0; list-style: none; }
+.batch-scan-list li { padding: .65rem; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.operations-scan { border: 1px solid var(--arrab-border, #dae2e8); border-radius: .75rem; }
+.workflow-notifications { position: relative; }
+.notification-popover { position: absolute; z-index: 40; inset-inline-end: 0; width: min(23rem, 75vw); max-height: 60vh; overflow: auto; padding: 1rem; }
+.notification-popover article { padding-block: .6rem; border-block-start: 1px solid var(--arrab-border, #dae2e8); }
+.notification-popover article.unread { background: var(--arrab-pale, #eef6fb); }
+.notification-popover small { display: block; padding-inline: .5rem; }
+.notification-popover button { white-space: normal; text-align: start; }

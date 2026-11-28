@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {Download} from 'lucide-react';
 import {t, useLanguage} from './i18n';
 
-export type ReportRows = (string | undefined)[][];
+export type ReportRows = (string | number | undefined)[][];
 
 export async function reportWorkbook(title: string, rows: ReportRows, rightToLeft: boolean) {
   const module = await import('exceljs');
@@ -10,7 +10,7 @@ export async function reportWorkbook(title: string, rows: ReportRows, rightToLef
   const workbook = new Workbook();
   const sheet = workbook.addWorksheet(title, {views: [{state: 'frozen', ySplit: 1, rightToLeft}]});
   const [headers, ...records] = rows;
-  sheet.columns = headers.map(header => ({header, width: Math.max(20, (header?.length ?? 0) + 4)}));
+  sheet.columns = headers.map(header => ({header: String(header ?? ''), width: Math.max(20, String(header ?? '').length + 4)}));
   sheet.addRows(records);
   sheet.getRow(1).font = {bold: true};
   sheet.autoFilter = {from: {row: 1, column: 1}, to: {row: 1, column: headers.length}};

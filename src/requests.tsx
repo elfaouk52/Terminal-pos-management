@@ -1,11 +1,12 @@
 import {t,workspaceLocale} from './i18n';
 import React,{useState} from 'react';
 import {CustodyRequest,Device,Event,Identity,State,actions} from './engine';
+import {mayDecideMovement} from './workflow-rules';
 const fmt=(value:string)=>new Date(value).toLocaleString(workspaceLocale(),{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'});
 type Change=CustodyRequest['changes'][number];
 export const itemStatus=(r:CustodyRequest,c:Change)=>c.status??r.status;
-export function canDecide(r:CustodyRequest,identity:Identity|null){
- return r.changes.some(c=>itemStatus(r,c)==='pending')&&!!identity?.id&&['FinanceManagers','OperationsManagers'].includes(identity.role||'')&&identity.id!==r.actorId;
+export function canDecide(r:CustodyRequest,identity:Identity|null,state?:State){
+ return r.changes.some(c=>itemStatus(r,c)==='pending')&&mayDecideMovement(r,identity,state||{roleWorkflow:false});
 }
 function matchChange(s:State,e:Event){
  const request=s.requests?.find(r=>r.id===e.requestId);
@@ -13,7 +14,7 @@ function matchChange(s:State,e:Event){
 }
 export function requestStatus(s:State,e:Event){
  const {request,change}=matchChange(s,e);
- return request&&change?itemStatus(request,change):e.repAfter?'Profile audit — no custody change':'Legacy — manual review';
+ return request&&change?itemStatus(request,change):request&&e.phase?(e.phase==='requested'?'pending':e.phase):e.repAfter?'Profile audit — no custody change':'Legacy — manual review';
 }
 export function movementRows(s:State,location:(d:Device)=>string,events=s.events,translate=(label:string)=>label){
  const header=['Time UTC','TID','Event','Phase','Previous serial','Proposed / applied serial','From','Proposed / applied destination','Note','Actor','Actor ID','Actor role','Request ID','Request status','Requested by','Decision by','Decision role','Decision time UTC','Decision reason','Previous representative profile','New representative profile','Actor code','Requester code','Decision code'];
@@ -35,13 +36,13 @@ export function requestKind(command:CustodyRequest['command']){
  if(['assign','warehouse','terminate'].includes(action))return action;
  return command.type==='intake'?'intake':'other';
 }
-type PanelProps={requests:CustodyRequest[];filter?:string;identity:Identity|null;busy:boolean;location:(d:Device)=>string;decide:(command:any)=>unknown;viewDevice:(id:string)=>void};
-export default function RequestPanel({requests,filter='all',identity,busy,location,decide,viewDevice}:PanelProps){
+type PanelProps={requests:CustodyRequest[];state?:State;filter?:string;identity:Identity|null;busy:boolean;location:(d:Device)=>string;decide:(command:any)=>unknown;viewDevice:(id:string)=>void};
+export default function RequestPanel({requests,state,filter='all',identity,busy,location,decide,viewDevice}:PanelProps){
  const [selected,setSelected]=useState<string[]>([]),[reason,setReason]=useState('');
  const [kind,setKind]=useState('all');
  const byStatus=requests.flatMap(r=>r.changes.filter(c=>filter==='all'||itemStatus(r,c)===filter).map(c=>({r,c,key:r.id+'/'+c.after.id,status:itemStatus(r,c)})));
  const rows=byStatus.filter(row=>kind==='all'||requestKind(row.r.command)===kind);
- const eligible=rows.filter(({r,status})=>status==='pending'&&canDecide(r,identity));
+ const eligible=rows.filter(({r,status})=>status==='pending'&&canDecide(r,identity,state));
  const chosen=eligible.filter(x=>selected.includes(x.key));
  async function submit(type:'approve'|'reject'){
   const grouped=new Map<string,string[]>();
@@ -56,7 +57,7 @@ export default function RequestPanel({requests,filter='all',identity,busy,locati
  <button disabled={busy||!chosen.length||!reason.trim()} onClick={()=>submit('reject')}>{t("Reject")}</button>
  </section>}
  {rows.map(({r,c,key,status})=>{const decision=c.decision??r.decision;return <article className={'requestcard approval '+status} key={key}>
- {status==='pending'&&canDecide(r,identity)&&<label><input type="checkbox" disabled={busy} checked={selected.includes(key)} onChange={e=>setSelected(e.target.checked?[...selected,key]:selected.filter(id=>id!==key))}/> {t("Select")} {c.after.tid}</label>}
+ {status==='pending'&&canDecide(r,identity,state)&&<label><input type="checkbox" disabled={busy} checked={selected.includes(key)} onChange={e=>setSelected(e.target.checked?[...selected,key]:selected.filter(id=>id!==key))}/> {t("Select")} {c.after.tid}</label>}
  <h3>{r.command.type==='intake'?(r.command.action?t('Bank intake')+' · '+t(actions[r.command.action]||''):t('Bank intake')):t(actions[r.command.action]||'')} · {t(status)}</h3>
  <p>{t("Requested by")} {r.actor} · {r.actorCode||t('Code not recorded')} · {fmt(r.at)}</p>
  <button className="textbutton" onClick={()=>viewDevice(c.after.id)}>{c.after.tid}</button> · {c.before?location(c.before):t('New intake')} → {location(c.after)}

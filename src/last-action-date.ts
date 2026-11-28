@@ -2,7 +2,7 @@ import type { Event } from './engine';
 
 export const recentPeriods = { day: 1, week: 7, month: 30 } as const;
 export type ActionPeriod = 'all' | keyof typeof recentPeriods | 'custom';
-type DateRange = { from: number; to: number };
+export type DateRange = { from: number; to: number };
 
 function riyadhTime(value: string) {
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return NaN;

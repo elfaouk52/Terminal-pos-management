@@ -1,0 +1,269 @@
+import {useId, useState} from 'react';
+import {ArrowLeft, Bell, ChevronRight, ScanBarcode} from 'lucide-react';
+import {t, translateMessage, workspaceLocale} from './i18n';
+import {actions, type CustodyRequest, type Device, type Identity, type State} from './engine';
+import {addScans} from './scanner';
+import RequestPanel, {itemStatus, requestKind} from './requests';
+import {
+  batchTotals, isBankReceipt, isBankRequest, isBankReturn, matchAllocationScans,
+  mayDecideMovement, mayPrepareAllocation, mayReviewAllocation, requestCode, serialKey,
+  type NoticeKind,
+} from './workflow-rules';
+
+const date = (value: string) => new Intl.DateTimeFormat(workspaceLocale(), {
+  timeZone: 'Asia/Riyadh', dateStyle: 'medium', timeStyle: 'short',
+}).format(new Date(value));
+
+const stages = {
+  requested: 'Awaiting Finance approval', preparing: 'Awaiting Finance scan',
+  operations: 'Awaiting Operations scan', revision: 'Returned to Finance for review',
+  completed: 'Allocation completed', rejected: 'Allocation request declined',
+};
+
+function title(request: CustodyRequest) {
+  if(request.allocation) return t('Device allocation request');
+  if(isBankReceipt(request)) return t('Bank intake');
+  if(isBankReturn(request)) return t('Return to bank');
+  const action=actions[request.command.action];
+  return request.command.type==='intake'&&action?t('Bank intake')+' · '+t(action):t(action||'Other');
+}
+
+function Totals({devices}: {devices: Device[]}) {
+  const totals = batchTotals(devices);
+  return <>
+    <p className="batch-total"><strong>{t('Devices')} {totals.devices}</strong><strong>{t('Chargers')} {totals.chargers}</strong></p>
+    {totals.groups.length>0&&<div className="tablewrap"><table>
+      <thead><tr>{['Bank','Model','Devices','Chargers'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
+      <tbody>{totals.groups.map(group=><tr key={JSON.stringify([group.bank,group.model])}>
+        <td>{t(group.bank)}</td><td>{group.model}</td><td>{group.devices}</td><td>{group.chargers}</td>
+      </tr>)}</tbody>
+    </table></div>}
+  </>;
+}
+
+type Save = (command: any) => Promise<boolean>;
+
+export function NewAllocation({state, busy, save}: {state: State;busy:boolean;save:Save}) {
+  const [rep,setRep]=useState('');
+  const [count,setCount]=useState('1');
+  const [note,setNote]=useState('');
+  return <form onSubmit={async event=>{
+    event.preventDefault();
+    if(await save({type:'requestAllocation',rep,count:Number(count),note})){
+      setRep('');setCount('1');setNote('');
+    }
+  }}>
+    <div className="formgrid">
+      <label>{t('Requested quantity')}<input type="number" required min="1" max="200" step="1" value={count} onChange={e=>setCount(e.target.value)}/></label>
+      <label>{t('Representative')}<select required value={rep} onChange={e=>setRep(e.target.value)}>
+        <option value="">{t('Select…')}</option>{state.reps.map(person=><option value={person.id} key={person.id}>{person.name} · {person.code}</option>)}
+      </select></label>
+    </div>
+    <label>{t('Note')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
+    <button className="primary" disabled={busy||!rep}>{t('Submit allocation request')}</button>
+  </form>;
+}
+
+function OperationsScan({request,busy,save}: {request:CustodyRequest;busy:boolean;save:Save}) {
+  const [scans,setScans]=useState<string[]>([]);
+  const [excluded,setExcluded]=useState<string[]>([]);
+  const [input,setInput]=useState('');
+  const [note,setNote]=useState('');
+  const [error,setError]=useState('');
+  const id=useId();
+  const {unexpected,missing,verified}=matchAllocationScans(request,scans,excluded);
+  const scanned=new Set(scans.map(serialKey));
+  const leftOut=new Set(excluded.map(serialKey));
+  const unmatched=new Set(unexpected);
+  function capture(value:string){
+    try{
+      setScans(addScans(scans.map(serial=>({serial,tid:'',model:''})),value).map(row=>row.serial));
+      setInput('');setError('');
+    }catch(error){setError(translateMessage(error.message));}
+  }
+  function toggle(serial:string){
+    const key=serialKey(serial);
+    setExcluded(prev=>leftOut.has(key)?prev.filter(value=>serialKey(value)!==key):[...prev,serial]);
+    setScans(prev=>prev.filter(value=>serialKey(value)!==key));
+  }
+  return <section className="operations-scan">
+    <h3>{t('Operations serial review')}</h3>
+    <label htmlFor={id}>{t('Serial numbers')}</label>
+    <div className="batch-input">
+      <input id={id} autoComplete="off" disabled={busy} value={input} placeholder={t('Scan or type a serial, then Enter')} onChange={e=>setInput(e.target.value)}
+        onPaste={e=>{const value=e.clipboardData.getData('text');if(/[\r\n\t]/.test(value)){e.preventDefault();capture(value);}}}
+        onKeyDown={e=>{if(e.key==='Enter'||(e.key==='Tab'&&input.trim())){e.preventDefault();capture(input);}}}/>
+      <button type="button" disabled={busy||!input.trim()} onClick={()=>capture(input)}><ScanBarcode size={16}/>{t('Add scans')}</button>
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    <p role="status">{t('Matched serials')} {verified.length} · {t('Remaining serials')} {missing.length} · {t('Excluded serials')} {excluded.length}</p>
+    {unexpected.length>0&&<ul className="batch-scan-list">{scans.filter(serial=>unmatched.has(serialKey(serial))).map(serial=>
+      <li className="approval rejected" key={serial}><b dir="ltr">{serial}</b> {t('Serial outside this request')}
+        <button disabled={busy} onClick={()=>setScans(old=>old.filter(value=>value!==serial))}>{t('Remove')}</button></li>)}</ul>}
+    <div className="tablewrap"><table>
+      <thead><tr>{['Serial','TID','Model','Status','Action'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
+      <tbody>{request.changes.map(({after})=>{
+        const key=serialKey(after.serial), removed=leftOut.has(key), matched=scanned.has(key)&&!removed;
+        return <tr className={'approval-row '+(matched?'approved':'rejected')} key={after.id}>
+          <td dir="ltr">{after.serial}</td><td dir="ltr">{after.tid}</td><td>{after.model}</td>
+          <td>{t(matched?'Serial matched':removed?'Excluded from allocation':'Awaiting serial scan')}</td>
+          <td><button disabled={busy} onClick={()=>toggle(after.serial)}>{t(removed?'Include serial again':'Exclude serial')}</button></td>
+        </tr>;
+      })}</tbody>
+    </table></div>
+    <label>{t('Review note (required for rejection or exclusion)')}<textarea maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/></label>
+    <div className="batch-actions">
+      <button className="primary" disabled={busy||!verified.length||!!input.trim()||!!missing.length||!!unexpected.length||!!excluded.length&&!note.trim()}
+        onClick={()=>void save({type:'confirmAllocation',requestId:request.id,scans,excluded,reason:note})}>{t('Approve verified allocation')} ({verified.length})</button>
+      <button disabled={busy||!note.trim()} onClick={()=>void save({type:'returnAllocation',requestId:request.id,reason:note})}>{t('Reject batch and return to Finance')}</button>
+    </div>
+  </section>;
+}
+
+function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,location,onBack}: {
+  request:CustodyRequest;state:State;identity:Identity|null;busy:boolean;save:Save;
+  prepare:(id:string)=>void;viewDevice:(id:string)=>void;location:(device:Device)=>string;onBack:()=>void;
+}) {
+  const [reason,setReason]=useState('');
+  const a=request.allocation;
+  const bank=isBankRequest(request);
+  const wholeBatch=request.flow==='bank';
+  const bankDecision=wholeBatch&&mayDecideMovement(request,identity,state);
+  const staged=!!a||wholeBatch;
+  const representative=state.reps.find(person=>person.id===a?.rep);
+  const showOps=mayReviewAllocation(request,identity);
+  const decisionReason=request.decision?.reason;
+  async function prepareRequest(){
+    if(a?.stage==='requested'&&!await save({type:'openAllocation',requestId:request.id}))return;
+    prepare(request.id);
+  }
+  return <section className="panel request-details">
+    <div className="sectionhead">
+      <div><button onClick={onBack}><ArrowLeft size={16}/>{t('Back to requests')}</button>
+        <h2>{title(request)} <b dir="ltr">{requestCode(request)}</b></h2></div>
+      <span className={'badge approval '+request.status}>{t(a?stages[a.stage]:request.status)}</span>
+    </div>
+    <div className="request-details-body">
+      <p>{t('Requested by')} {request.actor} · {date(request.at)}{representative&&<> · {t('Representative')} {representative.name} · {t('Requested quantity')} {a?.count}</>}</p>
+      {request.command.note&&<p>{request.command.note}</p>}
+      {request.decision&&<p>{t('Decision by')} {request.decision.actor} · {date(request.decision.at)}{decisionReason&&<> · {t(decisionReason)}</>}</p>}
+      {isBankReceipt(request)&&request.status==='approved'&&request.decision&&<p>{t('Bank receipt date')} {date(request.decision.at)}</p>}
+      <Totals devices={request.changes.map(change=>change.after)}/>
+      {staged&&request.changes.length>0&&<div className="tablewrap"><table>
+        <thead><tr>{['TID','Serial','Bank','Model','Charger','Screen','Note','Request status'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
+        <tbody>{request.changes.map(change=>{
+          const device=change.after, status=itemStatus(request,change);
+          return <tr key={device.id} className={'approval-row '+status}>
+            <td><button className="textbutton mono" onClick={()=>viewDevice(device.id)}>{device.tid}</button></td>
+            <td dir="ltr">{device.serial}</td><td>{t(device.bank)}</td><td>{device.model}</td>
+            <td>{t(device.condition.charger?'Included':'Missing')}</td><td>{t(device.condition.screen)}</td>
+            <td>{device.condition.damage||'—'}</td><td>{t(status)}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>}
+      {bank&&isBankReceipt(request)&&request.status==='rejected'&&<p>{t('Bank intake rejected and filed in Trash')}</p>}
+      {(!staged)&&<RequestPanel requests={[request]} state={state} filter="all" identity={identity} busy={busy} location={location} decide={save} viewDevice={viewDevice}/>}
+      {bankDecision&&<div>
+        <label>{t('Decision note (required for rejection)')}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+        <div className="batch-actions">
+          <button disabled={busy} className="primary" onClick={()=>void save({type:'approve',requestId:request.id,reason})}>{t('Approve bank batch')}</button>
+          <button disabled={busy||!reason.trim()} onClick={()=>void save({type:'reject',requestId:request.id,reason})}>{t('Reject bank batch')}</button>
+        </div>
+      </div>}
+      {mayPrepareAllocation(request,identity)&&<>
+        {a?.stage==='requested'&&<label>{t('Decision note (required for rejection)')}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
+        <div className="batch-actions">
+          <button disabled={busy} className="primary" onClick={()=>void prepareRequest()}>{t(a?.stage==='requested'?'Approve and open allocation':'Open allocation scan')}</button>
+          {a?.stage==='requested'&&<button disabled={busy||!reason.trim()} onClick={()=>void save({type:'rejectAllocationRequest',requestId:request.id,reason})}>{t('Reject')}</button>}
+        </div>
+      </>}
+      {showOps&&<OperationsScan key={request.id+'/'+a?.history.length} request={request} busy={busy} save={save}/>}
+      {a&&<details><summary>{t('Request history')}</summary><ul>{a.history.map((entry,index)=>
+        <li key={index}>{t(stages[entry.stage])} · {entry.actor} · {date(entry.at)}{entry.reason&&<> · {entry.reason}</>}</li>)}</ul></details>}
+    </div>
+  </section>;
+}
+
+const kinds=[['all','All types'],['intake','Bank intake'],['terminate','Return to bank'],['assign','Device allocation request'],
+  ['maintenance','Maintenance'],['warehouse','Warehouse return'],['update','Device update'],['other','Other']];
+
+export default function WorkflowRequests({state,identity,requests,filter,initialKind='all',open,select,busy,save,prepare,viewDevice,location}: {
+  state:State;identity:Identity|null;requests:CustodyRequest[];filter:string;initialKind?:string;open:string;select:(id:string)=>void;busy:boolean;
+  save:Save;prepare:(id:string)=>void;viewDevice:(id:string)=>void;location:(device:Device)=>string;
+}) {
+  const [kind,setKind]=useState(initialKind);
+  const [query,setQuery]=useState('');
+  const selected=state.requests?.find(request=>request.id===open);
+  const rows=requests.filter(request=>(filter==='all'||request.status===filter||request.changes.some(change=>itemStatus(request,change)===filter))
+    &&(kind==='all'||requestKind(request.command)===kind)
+    &&[requestCode(request),request.actor].some(value=>value.toLowerCase().includes(query.trim().toLowerCase())));
+  if(selected)return <RequestDetail key={selected.id} request={selected} state={state} identity={identity} busy={busy}
+    save={save} prepare={prepare} viewDevice={viewDevice} location={location} onBack={()=>select('')}/>;
+  return <>
+    <div className="toolbar">
+      <input aria-label={t('Search request code or requester')} placeholder={t('Search request code or requester')} value={query} onChange={e=>setQuery(e.target.value)}/>
+      <select aria-label={t('Request type')} value={kind} onChange={e=>setKind(e.target.value)}>{kinds.map(([value,label])=><option key={value} value={value}>{t(label)}</option>)}</select>
+    </div>
+    <div className="tablewrap"><table>
+      <thead><tr>{['Request code','Request type','Devices','Chargers','Requested by','Request status','Date'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
+      <tbody>{rows.map(request=>{
+        const totals=batchTotals(request.changes.map(change=>change.after));
+        return <tr key={request.id} className={'approval-row '+request.status}>
+          <td><button className="textbutton mono" onClick={()=>select(request.id)}><b dir="ltr">{requestCode(request)}</b><ChevronRight size={16}/></button></td>
+          <td>{title(request)}</td><td>{request.allocation?.count??totals.devices}</td><td>{totals.chargers}</td>
+          <td>{request.actor}</td><td>{t(request.allocation?stages[request.allocation.stage]:request.status)}</td><td>{date(request.at)}</td>
+        </tr>;
+      })}</tbody>
+    </table></div>
+    {!rows.length&&<div className="empty">{t('No requests in this status')}</div>}
+  </>;
+}
+
+const labels:Record<NoticeKind,string>={
+  bankReview:'Bank batch awaiting Finance approval',bankReceived:'New bank batch received for information',
+  bankReturned:'Bank return completed for information',financeReview:'Movement awaiting Finance approval',
+  allocationReview:'Allocation request awaiting Finance approval',allocationPreparing:'Finance approved allocation preparation',
+  allocationDeclined:'Finance declined the allocation request',allocationReady:'Allocation ready for Operations review',
+  allocationRevision:'Operations returned the allocation for review',allocationApproved:'Operations approved the allocation',
+  movementReview:'Movement awaiting Operations approval',
+};
+
+export function Notifications({state,identity,unread,onOpen,onRead,busy}: {
+  state:State;identity:Identity|null;unread:number;onOpen:()=>Promise<void>;
+  onRead:(noticeId:string,requestId:string)=>Promise<void>;busy:boolean;
+}) {
+  const [open,setOpen]=useState(false);
+  return <div className="workflow-notifications">
+    <button type="button" className="iconbtn" aria-label={t('Notifications')+' ('+unread+')'} aria-expanded={open}
+      onClick={async()=>{setOpen(!open);if(!open)await onOpen();}}><Bell size={18}/>{unread>0&&<b>{unread}</b>}</button>
+    {open&&<section className="panel notification-popover">
+      <h3>{t('Notifications')}</h3>
+      {!(state.notices||[]).length&&<p>{t('No notifications')}</p>}
+      {(state.notices||[]).map(notice=>{
+        const request=state.requests?.find(item=>item.id===notice.requestId);
+        const totals=batchTotals(request?.changes.map(change=>change.after)||[]);
+        return <article key={notice.id} className={notice.readBy?.includes(identity?.id||'')?'':'unread'}>
+          <button className="textbutton" disabled={busy} onClick={async()=>{setOpen(false);await onRead(notice.id,notice.requestId);}}>{t(labels[notice.kind])}</button>
+          <small>{request&&<b dir="ltr">{requestCode(request)} · </b>}{notice.kind==='bankReceived'&&t('Bank receipt date')+' '}{date(notice.at)}</small>
+          {['bankReceived','bankReturned'].includes(notice.kind)&&
+            <small>{t('Devices')} {totals.devices} · {t('Chargers')} {totals.chargers} · {[...new Set(totals.groups.map(row=>t(row.bank)))].join('، ')}</small>}
+        </article>;
+      })}
+    </section>}
+  </div>;
+}
+
+export function RejectedBankIntakes({requests,open}: {requests:CustodyRequest[];open:(id:string)=>void}) {
+  const rejected=requests.filter(request=>isBankReceipt(request)&&request.changes.some(change=>itemStatus(request,change)==='rejected'));
+  if(!rejected.length)return null;
+  return <section className="panel"><div className="sectionhead"><h2>{t('Rejected bank intakes')}</h2></div>
+    <div className="tablewrap"><table>
+      <thead><tr>{['Request code','Bank','TID','Serial','Model','Decision reason'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
+      <tbody>{rejected.flatMap(request=>request.changes.filter(change=>itemStatus(request,change)==='rejected').map(change=>
+        <tr key={change.after.id} className="approval-row rejected">
+          <td><button className="textbutton mono" onClick={()=>open(request.id)}>{requestCode(request)}</button></td>
+          <td>{t(change.after.bank)}</td><td>{change.after.tid}</td><td>{change.after.serial}</td><td>{change.after.model}</td><td>{(change.decision??request.decision)?.reason}</td>
+        </tr>))}</tbody>
+    </table></div>
+  </section>;
+}
