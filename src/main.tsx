@@ -9,6 +9,7 @@ import './login.css';
 import './scanner-feedback.css';
 import './brand.css';
 import './workflow-requests.css';
+import './inventory-workspace.css';
 
 function App(){
  const [ready,setReady]=useState(false),[signed,setSigned]=useState(false),[error,setError]=useState('');

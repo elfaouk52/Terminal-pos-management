@@ -187,11 +187,11 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
 const kinds=[['all','All types'],['intake','Bank intake'],['terminate','Return to bank'],['assign','Device allocation request'],
   ['maintenance','Maintenance'],['warehouse','Warehouse return'],['update','Device update'],['other','Other']];
 
-export default function WorkflowRequests({state,identity,requests,filter,open,select,busy,save,prepare,viewDevice,location}: {
-  state:State;identity:Identity|null;requests:CustodyRequest[];filter:string;open:string;select:(id:string)=>void;busy:boolean;
+export default function WorkflowRequests({state,identity,requests,filter,initialKind='all',open,select,busy,save,prepare,viewDevice,location}: {
+  state:State;identity:Identity|null;requests:CustodyRequest[];filter:string;initialKind?:string;open:string;select:(id:string)=>void;busy:boolean;
   save:Save;prepare:(id:string)=>void;viewDevice:(id:string)=>void;location:(device:Device)=>string;
 }) {
-  const [kind,setKind]=useState('all');
+  const [kind,setKind]=useState(initialKind);
   const [query,setQuery]=useState('');
   const selected=state.requests?.find(request=>request.id===open);
   const rows=requests.filter(request=>(filter==='all'||request.status===filter||request.changes.some(change=>itemStatus(request,change)===filter))

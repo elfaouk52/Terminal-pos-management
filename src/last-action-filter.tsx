@@ -5,15 +5,16 @@ import { actionDateRange, type ActionPeriod } from './last-action-date';
 export type ActionDateFilter = { period: ActionPeriod; from: string; to: string };
 export const noActionDateFilter: ActionDateFilter = { period: 'all', from: '', to: '' };
 
-export default function LastActionFilter({ value, onChange }: {
+export default function LastActionFilter({ value, onChange, label='Last action date' }: {
   value: ActionDateFilter;
   onChange: (next: ActionDateFilter) => void;
+  label?: string;
 }) {
   const id = useId();
   const invalid = !!(value.from && value.to) && !actionDateRange('custom', value.from, value.to, 0);
 
-  return <div className="toolbar" role="group" aria-label={t('Last action date')}>
-    <label htmlFor={id}>{t('Last action date')}</label>
+  return <div className="toolbar" role="group" aria-label={t(label)}>
+    <label htmlFor={id}>{t(label)}</label>
     <select id={id} value={value.period} onChange={event => onChange({
       ...value, period: event.target.value as ActionPeriod
     })}>
