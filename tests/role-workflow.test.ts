@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {handleState,initialDocument} from '../server/core';
+import {ownerEmail,type DirectoryProvider} from '../server/directory';
+import {applyCommand,emptyState,type Identity,type State} from '../src/engine';
+import WorkflowRequests,{RejectedBankIntakes} from '../src/workflow-requests';
+import {batchTotals,visibleNotices} from '../src/workflow-rules';
+
+const lead:Identity={id:'lead',name:'Finance Lead',role:'FinanceLead'};
+const officer:Identity={id:'officer',name:'Finance Officer',role:'FinanceOfficer'};
+const operations:Identity={id:'operations',name:'Operations 1',role:'OperationsManagers'};
+const operations2:Identity={id:'operations-2',name:'Operations 2',role:'OperationsManagers'};
+const owner:Identity={id:'owner',name:'Administrator',role:'Owner'};
+const legacy:Identity={id:'legacy',name:'Legacy manager',role:'DeviceManagers'};
+const good={charger:true,screen:'Good',damage:''};
+const noCharger={...good,charger:false};
+const rep={id:'representative',name:'Representative A',region:'Central'};
+const bankRows=[{tid:'001',serial:'00001',model:'N950'},{tid:'002',serial:'00002',model:'N910'}];
+const intake={type:'intake',rows:bankRows,bank:'SNB',warehouse:'Main warehouse',condition:good,conditions:{'00002':noCharger}};
+const state=():State=>({...emptyState(),roleWorkflow:true,reps:[rep]});
+const act=(s:State,command:any,actor:Identity)=>applyCommand(s,command,actor.name,actor);
+const current=(s:State)=>s.requests![0];
+const approve=(s:State,actor=lead)=>act(s,{type:'approve',requestId:current(s).id},actor);
+const reject=(s:State,actor=lead)=>act(s,{type:'reject',requestId:current(s).id,reason:'Discrepancy'},actor);
+const stock=()=>approve(act(state(),intake,officer));
+
+test('bank receipt generates one coded batch and preserves independent charger counts before and after approval',()=>{
+  for(const actor of [lead,operations,owner,legacy])assert.throws(()=>act(state(),intake,actor),/role cannot/);
+  let s=act(state(),intake,officer);
+  const request=current(s);
+  assert.equal(request.code,'POS-000001');
+  assert.equal(s.devices.length,0);
+  const totals=batchTotals(request.changes.map(change=>change.after));
+  assert.equal(totals.devices,2);
+  assert.equal(totals.chargers,1);
+  assert.equal(totals.groups.find(group=>group.model==='N910')?.chargers,0);
+  assert.deepEqual(visibleNotices(s,lead).map(n=>n.kind),['bankReview']);
+  assert.equal(visibleNotices(s,operations).length,0);
+  assert.throws(()=>approve(s,operations),/designated approver/);
+  assert.throws(()=>approve(s,officer),/own request/);
+  assert.throws(()=>act(s,{type:'approve',requestId:request.id,deviceIds:[request.changes[0].after.id]},lead),/complete bank batch/);
+  s=approve(s);
+  assert.equal(s.devices.length,2);
+  assert.ok(s.devices.every(device=>device.status==='warehouse'&&device.created===current(s).decision.at));
+  assert.deepEqual(visibleNotices(s,operations).map(n=>n.kind),['bankReceived']);
+  s=act(s,{type:'readNotice',noticeId:visibleNotices(s,operations)[0].id},operations);
+  assert.deepEqual(visibleNotices(s,operations2)[0].readBy,[operations.id]);
+});
+
+test('rejected receipt is filed under Trash with its code and serials, and corrected identifiers can be submitted again',()=>{
+  const s=reject(act(state(),intake,officer));
+  assert.equal(s.devices.length,0);
+  assert.equal(visibleNotices(s,operations).length,0);
+  assert.ok(s.events.some(event=>event.phase==='rejected'&&event.tid==='001'));
+  const html=renderToStaticMarkup(React.createElement(RejectedBankIntakes,{requests:s.requests,open:()=>{}}));
+  assert.match(html,/POS-000001/);
+  assert.match(html,/00002/);
+  assert.match(html,/Discrepancy/);
+  assert.equal(current(act(s,intake,officer)).code,'POS-000002');
+});
+
+test('bank return rejection leaves the devices untouched and approval preserves the actual charger count',()=>{
+  let s=stock();
+  const request={type:'action',action:'terminate',ids:s.devices.map(device=>device.id),condition:good,note:'Return note'};
+  const original=structuredClone(s.devices);
+  assert.throws(()=>act(s,request,operations),/role cannot/);
+  s=reject(act(s,request,officer));
+  assert.deepEqual(s.devices,original);
+  assert.equal(visibleNotices(s,operations).length,1);
+  s=approve(act(s,request,officer));
+  assert.ok(s.devices.every(device=>device.status==='terminated'));
+  assert.equal(batchTotals(s.devices).chargers,1);
+  assert.equal(visibleNotices(s,operations2)[0].kind,'bankReturned');
+});
+
+function reviewedAllocation(){
+  let s=stock();
+  const movement={type:'action',action:'assign',ids:s.devices.map(device=>device.id),rep:rep.id,condition:good,note:'Handover'};
+  assert.throws(()=>act(s,movement,officer),/role cannot/);
+  s=act(s,{type:'requestAllocation',rep:rep.id,count:2},officer);
+  const requestId=current(s).id;
+  const open={type:'openAllocation',requestId};
+  assert.throws(()=>act(s,open,officer),/different Finance/);
+  s=act(s,open,lead);
+  assert.equal(current(s).allocation.stage,'preparing');
+  assert.throws(()=>act(s,{type:'submitAllocation',requestId,commands:[{...movement,ids:[s.devices[0].id]}]},lead),/exact quantity/);
+  const draft={type:'submitAllocation',requestId,commands:[movement]};
+  s=act(s,draft,lead);
+  assert.ok(s.devices.every(device=>device.status==='warehouse'));
+  assert.equal(current(s).allocation.stage,'operations');
+  return {s,requestId,draft};
+}
+
+test('Finance opens a numbered request and Operations can assign a verified subset after excluding a serial',()=>{
+  let {s,requestId}=reviewedAllocation();
+  assert.equal(visibleNotices(s,operations)[0].kind,'allocationReady');
+  assert.equal(visibleNotices(s,operations2)[0].kind,'allocationReady');
+  assert.throws(()=>approve(s,operations),/designated approver/);
+  const finalize={type:'confirmAllocation',requestId,scans:['00001'],excluded:[]};
+  assert.throws(()=>act(s,finalize,operations2),/unmatched/);
+  assert.throws(()=>act(s,{...finalize,scans:['00001','00002','other']},operations2),/unmatched/);
+  assert.throws(()=>act(s,{...finalize,excluded:['00002']},operations2),/reason/);
+  const partial={...finalize,excluded:['00002'],reason:'Serial damaged'};
+  assert.throws(()=>act(s,partial,lead),/Operations/);
+  s=act(s,partial,operations2);
+  assert.equal(s.devices.find(device=>device.serial==='00001').rep,rep.id);
+  assert.equal(s.devices.find(device=>device.serial==='00002').status,'warehouse');
+  assert.equal(current(s).status,'mixed');
+  assert.equal(current(s).changes.find(change=>change.after.serial==='00002').status,'rejected');
+  assert.throws(()=>act(s,partial,operations),/no longer open/);
+});
+
+test('full Operations rejection releases the reservation and returns the same request to Finance with its note',()=>{
+  let {s,requestId,draft}=reviewedAllocation();
+  const code=current(s).code;
+  s=act(s,{type:'returnAllocation',requestId,reason:'Check serial label'},operations);
+  assert.equal(current(s).allocation.stage,'revision');
+  assert.equal(current(s).allocation.history.at(-1).reason,'Check serial label');
+  assert.ok(s.devices.every(device=>device.status==='warehouse'));
+  assert.ok(s.events.some(event=>event.phase==='rejected'&&event.requestId===requestId));
+  s=act(s,draft,officer);
+  assert.equal(current(s).id,requestId);
+  assert.equal(current(s).code,code);
+  s=act(s,{type:'confirmAllocation',requestId,scans:['00001','00002'],excluded:[]},operations2);
+  assert.ok(s.devices.every(device=>device.rep===rep.id));
+});
+
+test('unknown serial registration and allocation stay proposed until the Operations scan',()=>{
+  let s=act(stock(),{type:'requestAllocation',rep:rep.id,count:2},lead);
+  const requestId=current(s).id;
+  s=act(s,{type:'openAllocation',requestId},officer);
+  const device=s.devices[0];
+  const newDevice={tid:'0003',serial:'00003',model:'N910'};
+  s=act(s,{type:'submitAllocation',requestId,commands:[
+    {...intake,rows:[newDevice],action:'assign',rep:rep.id,note:'Handover'},
+    {type:'action',action:'assign',ids:[device.id],rep:rep.id,condition:device.condition,note:'Handover'},
+  ]},officer);
+  assert.equal(s.devices.length,2);
+  s=act(s,{type:'confirmAllocation',requestId,scans:[device.serial,'00003'],excluded:[]},operations);
+  assert.equal(s.devices.length,3);
+  assert.equal(s.devices.find(item=>item.tid==='0003').rep,rep.id);
+});
+
+test('approvals render one coded row for a bank batch, then show its serials and decision control',()=>{
+  const s=act(state(),intake,officer);
+  const r=current(s);
+  const render=(open:string)=>renderToStaticMarkup(React.createElement(WorkflowRequests,{state:s,identity:lead,requests:[r],
+    filter:'pending',open,select:()=>{},busy:false,save:async()=>true,prepare:()=>{},viewDevice:()=>{},location:device=>device.warehouse}));
+  const list=render('');
+  assert.equal((list.match(/<tbody><tr/g)||[]).length,1);
+  assert.equal((list.match(/POS-000001/g)||[]).length,1);
+  assert.doesNotMatch(list,/00001<\/td>/);
+  const details=render(r.id);
+  assert.match(details,/00001<\/td>/);
+  assert.match(details,/00002<\/td>/);
+  assert.match(details,/Approve bank batch/);
+});
+
+test('only owner can activate configured roles and each Operations account has a private read status',async()=>{
+  let document:any={...initialDocument(),users:[lead,officer,operations,operations2,legacy].map(i=>({
+    sub:i.id,name:i.name,role:i.role,email:i.id+'@example.com',
+  }))};
+  const provider:DirectoryProvider={
+    lookup:async email=>email===ownerEmail?{sub:owner.id,email,verified:true,status:'CONFIRMED'}:null,
+    create:async()=>{throw Error('Unexpected directory creation');},invite:async()=>{},
+  };
+  const store={read:async()=>({document:structuredClone(document)}),write:async next=>{document=next;}};
+  async function call(id:string,command?:any,notifications=false){
+    const result=await handleState({requestContext:{http:{method:command?'POST':'GET'},
+      authorizer:{jwt:{claims:{sub:id,token_use:'access','cognito:groups':'Admins'}}}},
+      queryStringParameters:notifications?{view:'notifications'}:undefined,
+      body:JSON.stringify({revision:document.revision,command}),
+    },store,provider);
+    return {status:result.statusCode,...JSON.parse(result.body)};
+  }
+  assert.equal((await call(lead.id,{type:'activateRoleWorkflow'})).status,403);
+  assert.equal((await call(owner.id,{type:'activateRoleWorkflow'})).status,200);
+  assert.equal((await call(legacy.id)).identity.role,null);
+  assert.equal((await call(officer.id,intake)).status,200);
+  assert.equal((await call(operations.id)).state.notices.length,0);
+  assert.equal((await call(lead.id,undefined,true)).unread,1);
+  assert.equal((await call(lead.id,{type:'approve',requestId:current(document.state).id})).status,200);
+  const received=(await call(operations.id)).state.notices[0];
+  assert.equal(received.kind,'bankReceived');
+  assert.equal((await call(lead.id,{type:'readNotice',noticeId:received.id})).status,400);
+  assert.equal((await call(operations.id,{type:'readNotice',noticeId:received.id})).status,200);
+  assert.equal((await call(operations.id,undefined,true)).unread,0);
+  assert.equal((await call(operations2.id,undefined,true)).unread,1);
+  assert.deepEqual((await call(operations2.id)).state.notices[0].readBy,[]);
+});

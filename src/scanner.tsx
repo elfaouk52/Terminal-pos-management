@@ -1,6 +1,6 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {t,translateMessage} from './i18n';
-import {actions,Condition,Device,labels,State} from './engine';
+import {actions,Condition,Device,labels,State,type CustodyRequest} from './engine';
 
 type Mode='assign'|'intake';
 type Row={serial:string;tid:string;model:string;resolution?:'link'|'register';condition?:Condition};
@@ -72,19 +72,27 @@ export function scanSummary(devices:Device[],rows:Row[]){
  return {knownCount:rows.length-unknown.length,unknown};
 }
 
-export default function Scanner({mode,state,busy,submit}:{mode:Mode;state:State;busy:boolean;submit:(command:any)=>unknown}){
- const [rows,setRows]=useState<Row[]>([]);
+export default function Scanner({mode,state,busy,submit,allocation,allowedActions}:{
+ mode:Mode;state:State;busy:boolean;submit:(command:any)=>unknown;allocation?:CustodyRequest;
+ allowedActions?:string[];
+}){
+ const draft=allocation?.allocation;
+ const [rows,setRows]=useState<Row[]>(()=>draft?.stage==='revision'?allocation.changes.map(change=>({
+  serial:change.after.serial,tid:change.after.tid,model:change.after.model,
+  resolution:change.before?'link':'register',condition:change.after.condition,
+ })):[]);
  const [input,setInput]=useState('');
  const [review,setReview]=useState(false);
  const [error,setError]=useState<{message:string}|null>(null);
- const [bank,setBank]=useState(state.banks[0]||''),[warehouse,setWarehouse]=useState(state.warehouses[0]||''),[rep,setRep]=useState(''),[note,setNote]=useState('');
+ const [bank,setBank]=useState(allocation?.changes.find(change=>!change.before)?.after.bank||state.banks[0]||''),[warehouse,setWarehouse]=useState(state.warehouses[0]||''),[rep,setRep]=useState(draft?.rep||''),[note,setNote]=useState(draft?.stage==='revision'?draft.commands?.[0]?.note||'':'');
  const [dueDate,setDueDate]=useState('');
- const [action,setAction]=useState(mode==='intake'?'inspect':'assign');
+ const actionOptions=allowedActions||['assign','maintenance','warehouse','repair','repairFailed','terminate','inspect'];
+ const [action,setAction]=useState(draft?'assign':allowedActions?.[0]||(mode==='intake'?'inspect':'assign'));
  const field=useRef<HTMLInputElement>(null),alert=useRef<HTMLDivElement>(null);
  const entryId=useId();
  const {knownCount,unknown}=scanSummary(state.devices,rows);
  const hasExisting=knownCount>0||unknown.some(row=>matchScan(state.devices,row,bank));
- const detailRows=mode==='assign'?unknown:rows;
+ const detailRows=mode==='assign'&&!draft?unknown:rows;
  useEffect(()=>{
   if(!error||!alert.current)return;
   alert.current.focus({preventScroll:true});
@@ -101,7 +109,8 @@ export default function Scanner({mode,state,busy,submit}:{mode:Mode;state:State;
  async function send(){
   try{
    const cmd=scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate});
-   const result=await submit(cmd);
+   if(draft&&rows.length!==draft.count)throw Error('Scan the exact quantity requested');
+   const result=await submit(draft?{type:'submitAllocation',requestId:allocation.id,commands:cmd.type==='scanBatch'?cmd.commands:[cmd],reason:note}:cmd);
    if(result!==true){
     const reason=result&&typeof result==='object'&&'error' in result&&typeof result.error==='string'?result.error:'Review the batch and try again.';
     throw Error(reason);
@@ -110,6 +119,7 @@ export default function Scanner({mode,state,busy,submit}:{mode:Mode;state:State;
   }catch(e){setError({message:e instanceof Error?e.message:'Review the batch and try again.'})}
  }
  return <section className="scanner-section" aria-label={t('Scan devices')}>
+ {draft&&<p><strong>{t('Representative')}</strong> {state.reps.find(rep=>rep.id===draft.rep)?.name} · {t('Requested quantity')} {draft.count}</p>}
  {error&&<div className="scanner-alert" ref={alert} role="alert" tabIndex={-1}><strong>{t('Movement could not be submitted')}</strong><div>{translateMessage(error.message)}</div></div>}
  <fieldset disabled={busy}><legend>{t('Scan devices')}</legend>
  {!review?<><label htmlFor={entryId}>{t('Serial numbers')}</label>
@@ -126,6 +136,7 @@ export default function Scanner({mode,state,busy,submit}:{mode:Mode;state:State;
  const d=matchScan(state.devices,row,bank),c=row.condition||d?.condition||good;
  const bySerial=d&&key(d.serial)===key(row.serial);
  return <fieldset key={row.serial} className={bySerial?'':'scanner-unknown'}><legend>{row.serial}{!bySerial&&' · '+t('Unknown serial')}</legend>
+ {draft&&<button type="button" onClick={()=>setRows(old=>old.filter(item=>item.serial!==row.serial))}>{t('Remove')} {row.serial}</button>}
  {!bySerial&&<label>{t('Resolve unknown serial')}<select value={row.resolution||'link'} onChange={e=>update(row.serial,{resolution:e.target.value as Row['resolution'],tid:'',model:'',condition:undefined})}><option value="link">{t('Link existing TID')}</option><option value="register">{t('Register new device')}</option></select></label>}
  {!bySerial&&<label>{t('Bank terminal ID')}<input value={row.tid} onChange={e=>update(row.serial,{tid:e.target.value,condition:undefined})}/></label>}
  {d?<><p>{t(d.bank)} · {d.tid} · {d.model} · {t(labels[d.status])} · {state.reps.find(r=>r.id===d.rep)?.name||d.warehouse} · {d.serial}</p>
@@ -136,8 +147,8 @@ export default function Scanner({mode,state,busy,submit}:{mode:Mode;state:State;
  <label><input type="checkbox" checked={c.charger} onChange={e=>update(row.serial,{condition:{...c,charger:e.target.checked}})}/> {t('Charger included')}</label>
  <label>{t('Damage')}<input value={c.damage} maxLength={1000} onChange={e=>update(row.serial,{condition:{...c,damage:e.target.value}})}/></label>
  </fieldset>})}
- {(mode==='assign'||hasExisting)&&<label>{t('Action for all scanned devices')}<select value={action} onChange={e=>setAction(e.target.value)}>{['assign','maintenance','warehouse','repair','repairFailed','terminate','inspect'].map(a=><option key={a} value={a}>{t(actions[a])}</option>)}</select></label>}
- {(hasExisting||mode==='assign')&&action==='assign'&&<label>{t('Representative')}<select value={rep} onChange={e=>setRep(e.target.value)}><option value="">{t('Select…')}</option>{state.reps.map(r=><option key={r.id} value={r.id}>{r.name} · {r.code}</option>)}</select></label>}
+ {!draft&&(mode==='assign'||hasExisting)&&<label>{t('Action for all scanned devices')}<select value={action} onChange={e=>setAction(e.target.value)}>{actionOptions.map(a=><option key={a} value={a}>{t(actions[a])}</option>)}</select></label>}
+ {!draft&&(hasExisting||mode==='assign')&&action==='assign'&&<label>{t('Representative')}<select value={rep} onChange={e=>setRep(e.target.value)}><option value="">{t('Select…')}</option>{state.reps.map(r=><option key={r.id} value={r.id}>{r.name} · {r.code}</option>)}</select></label>}
  {(mode==='intake'||action==='warehouse'||action==='repair')&&<label>{t('Receiving warehouse')}<select value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{state.warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}</select></label>}
  {action==='maintenance'&&<label>{t('Expected service return')}<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
  <label>{t('Receipt / handover reference')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>

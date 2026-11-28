@@ -31,11 +31,15 @@ Each representative must have:
 - City
 
 ## Roles and Approvals
-- The designated verified owner manages user access. Support Device Manager, Finance Manager and Operations Manager roles.
-- Critical actions initiated by one manager require
-  approval from a different user with the Finance Manager or Operations Manager role.
+- The designated verified main administrator manages access. Once the new roles are
+  active, configure one Finance Lead, one Finance Officer and two accounts sharing
+  the Operations role. See docs/WORKFLOWS.md for activation and legacy accounts.
+- Finance Officer submits bank batches for the Finance Lead. An allocation requires
+  a different Finance user to accept preparation and an Operations user to verify
+  serials before custody changes.
 - A manager cannot approve their own request.
-- Mark pending actions yellow, approved actions green and rejected actions red across the entire action. Reviewers can decide individual devices or a full batch.
+- Mark pending actions yellow, approved actions green and rejected actions red.
+  Bank batches are decided together. Allocation can apply a verified subset.
 - Pending actions must not change confirmed inventory
   custody before final approval.
 - Log approval, rejection and all relevant changes.

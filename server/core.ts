@@ -1,6 +1,7 @@
 import {notifyReviewers,defaultMail} from './review-mail';
-import {emptyState,applyCommand} from '../src/engine';
+import {emptyState,applyCommand,type ManagerRole} from '../src/engine';
 import {DirectoryProvider,Profile,ownerSubject,userChange,roles,prepareAccounts} from './directory';
+import {visibleNotices} from '../src/workflow-rules';
 export type Store={read:()=>Promise<{document:any;etag?:string}>;write:(document:any,etag?:string)=>Promise<void>};
 const result=(statusCode:number,value:any)=>({statusCode,headers:{'content-type':'application/json','cache-control':'no-store'},body:JSON.stringify(value)});
 export async function handleState(event:any,store:Store,provider?:DirectoryProvider,mail=defaultMail){
@@ -24,11 +25,17 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
  if(!profile&&!isOwner){
    if(legacy.length>1 || !groups.some((g:string)=>g==='Admins'||roles.includes(g as any)))return result(403,{error:'Ask the owner to configure your account.'});
  }
- const role=isOwner?'Owner':profile?(profile.role==='Viewers'?null:profile.role):legacy[0]||null;
+ const roleWorkflow=doc.state.roleWorkflow===true;
+ const assigned=profile?.role??(!roleWorkflow?legacy[0]:undefined);
+ const role:ManagerRole|null=isOwner?'Owner':assigned==='OperationsManagers'?assigned:
+   roleWorkflow?(assigned==='FinanceLead'||assigned==='FinanceOfficer'?assigned:null):
+    assigned==='FinanceManagers'||assigned==='DeviceManagers'?assigned:null;
  const directory=prepareAccounts(doc,ownerSub,claims.sub);
- const identity={id:claims.sub,name:profile?.name||(isOwner?'Omar Helmy':claims.username||claims.sub),code:directory.active.code,preferredLanguage:directory.active.language??'en',role,isOwner,canEdit:!!role||isOwner||(!profile&&groups.includes('Admins'))};
- const view=(document:any)=>({revision:document.revision,state:document.state,identity,...(isOwner?{users:document.users||[]}:{})});
+ const identity={id:claims.sub,name:profile?.name||(isOwner?'Omar Helmy':claims.username||claims.sub),code:directory.active.code,preferredLanguage:directory.active.language??'en',role,isOwner,canEdit:!!role||(!roleWorkflow&&!profile&&groups.includes('Admins'))};
+ const notices=(document:any)=>visibleNotices(document.state,identity).map(entry=>({...entry,readBy:entry.readBy?.includes(identity.id)?[identity.id]:[]}));
+ const view=(document:any)=>({revision:document.revision,state:{...document.state,...(roleWorkflow||document.state.roleWorkflow?{notices:notices(document)}:{})},identity,...(isOwner?{users:document.users||[]}:{})});
  if(method==='GET'){
+   if(event.queryStringParameters?.view==='notifications')return result(200,{unread:notices(doc).filter(entry=>!entry.readBy?.length).length});
    if(!directory.changed)return result(200,view(doc));
    const next={...doc,...directory.snapshot(),revision:doc.revision+1};
    await store.write(next,current.etag);
@@ -48,6 +55,17 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
    await store.write(next,current.etag);
    return result(200,view(next));
  }
+ if(command?.type==='activateRoleWorkflow'){
+   if(!isOwner)return result(403,{error:'Only the owner can manage users.'});
+   if(roleWorkflow)return result(400,{error:'The new roles are already active.'});
+   if(!['FinanceLead','FinanceOfficer','OperationsManagers'].every(role=>users.filter(u=>u.role===role).length===(role==='OperationsManagers'?2:1)))
+     return result(400,{error:'Configure one Finance Lead, one Finance Officer and two Operations accounts first.'});
+   if(doc.state.requests?.some(r=>r.status==='pending'&&r.command.action==='assign'))
+     return result(409,{error:'Resolve pending assignments before activating the new roles.'});
+   const next={...doc,...directory.snapshot(),revision:doc.revision+1,state:{...doc.state,roleWorkflow:true}};
+   await store.write(next,current.etag);
+   return result(200,{...view(next),message:'The new roles are active.'});
+ }
  if(['addUser','editUser','inviteUser'].includes(command?.type)){
    if(!isOwner||!provider)return result(403,{error:'Only the owner can manage users.'});
    if(command.type==='inviteUser'){
@@ -62,6 +80,9 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
      catch{return result(200,{...view(next),message:'Email delivery failed. Use Resend invitation.'});}
      return result(200,{...view(next),message:'Invitation submitted.'});
    }
+   if(roleWorkflow&&['DeviceManagers','FinanceManagers'].includes(command.role))return result(400,{error:'Choose an active role.'});
+   if(roleWorkflow&&command.role==='OperationsManagers'&&users.filter(u=>u.email!==String(command.email).trim().toLowerCase()&&u.role==='OperationsManagers').length>=2)
+     return result(400,{error:'Only two accounts can share the Operations role.'});
    let change;try{change=await userChange(directory.profiles,command,provider)}catch(e:any){return result(400,{error:e.message})}
    change.profile.code=directory.ensure(change.profile.sub).code;
    const next={...doc,...directory.snapshot(),revision:doc.revision+1,users:[...directory.profiles.filter(u=>u.sub!==change.profile.sub),change.profile]};
@@ -72,10 +93,15 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
    return result(200,{...view(next),message:change.invite?'Account saved and invitation submitted.':'Account saved.'});
  }
  if(command?.type==='notifyReviewers'){
+   if(roleWorkflow)return result(400,{error:'Workflow notifications are sent in the application.'});
    const notice=await notifyReviewers({doc:{...doc,...directory.snapshot()},etag:current.etag,store,identity,command,view,mail,context:event.requestContext});
    return result(notice.status,notice.value);
  }
  let state;try{state=applyCommand(doc.state,command,identity.name,identity)}catch(e:any){return result(400,{error:e.message})}
+ const newNotices=(state.notices||[]).slice(0,(state.notices?.length||0)-(doc.state.notices?.length||0));
+ const missingApprover=newNotices.some(entry=>['bankReview','financeReview','allocationReview','allocationReady','movementReview'].includes(entry.kind)
+  &&!users.some(user=>user.sub!==identity.id&&entry.roles.some(role=>role===user.role)));
+ if(missingApprover)return result(409,{error:'Configure the designated approver first.'});
  const document={...doc,...directory.snapshot(),revision:doc.revision+1,state};
  if(Buffer.byteLength(JSON.stringify(document))>3500000)return result(413,{error:'Pilot storage limit reached. Export records and contact your administrator.'});
  await store.write(document,current.etag);return result(200,view(document));

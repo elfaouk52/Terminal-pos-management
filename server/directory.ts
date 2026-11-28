@@ -1,5 +1,5 @@
 export const ownerEmail = 'omar.helmy@arrabtel.com';
-export const roles = ['Viewers', 'DeviceManagers', 'FinanceManagers', 'OperationsManagers'] as const;
+export const roles = ['Viewers', 'DeviceManagers', 'FinanceManagers', 'FinanceLead', 'FinanceOfficer', 'OperationsManagers'] as const;
 export type UserRole = typeof roles[number];
 type Account = {sub:string; email:string; verified:boolean; status:string};
 export type Profile = {sub:string; code:string; email:string; name:string; role:UserRole};
@@ -18,6 +18,8 @@ export async function userChange(users:Profile[], command:any, provider:Director
   if (!name || name.length>120 || !roles.includes(command.role) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || email===ownerEmail)
     throw Error('Enter a valid name, email and platform role.');
   const current = users.find(u=>u.email===email);
+  if(['FinanceLead','FinanceOfficer'].includes(command.role) && users.some(u=>u.role===command.role&&u.sub!==current?.sub))
+    throw Error('This Finance role is already assigned to an account.');
   if(command.type==='editUser'){
     if(!current)throw Error('Account not found.');
     return {profile:{...current,name,role:command.role},invite:false};
