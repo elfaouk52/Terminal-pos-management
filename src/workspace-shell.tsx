@@ -22,7 +22,7 @@ export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=
       <button type="button" onClick={onBack}><ArrowLeft className="settings-back-icon" size={18}/>{t('Back to workspace')}</button>
       <div className="topright">{account}</div>
     </header>
-    <main><div className="heading operations-heading"><h1>{t('Settings')}</h1></div>{children}</main>
+    <main><div className="heading operations-heading"><h1>{t('Settings')}</h1><div className="headingactions">{actions}</div></div>{children}</main>
   </div>;
   return <div className="app operations-app">
     {mobile&&<button className="operations-scrim" aria-label={t('Close navigation')} onClick={toggleMenu}/>}
@@ -42,7 +42,7 @@ export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=
       <div className="breadcrumbs"><button className="mobiletoggle iconbtn" aria-label={t('Open navigation')} aria-controls="workspace-navigation"
         aria-expanded={mobile} onClick={toggleMenu}><Menu size={20}/></button><b>{t('Arrab workspace')}</b></div>
       <div className="topright">{account}</div>
-    </header><main>
+    </header><main className={page==='Reports'?'reports-page':undefined}>
       <div className="heading operations-heading"><h1>{t(heading[page]||page)}</h1><div className="headingactions">{actions}</div></div>
       {children}
     </main></div>

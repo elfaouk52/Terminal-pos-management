@@ -8,17 +8,22 @@ export type DirectoryProvider = {
   lookup(email:string):Promise<Account|null>;
   create(email:string):Promise<Account>;
   invite(email:string):Promise<void>;
+  requestEmailCode?(sub:string,email:string):Promise<void>;
 };
-export async function ownerSubject(provider:DirectoryProvider) {
-  const account = await provider.lookup(ownerEmail);
-  return account?.email.toLowerCase() === ownerEmail && account.verified ? account.sub : null;
+export async function verifiedOwner(provider:DirectoryProvider,pinnedSub?:string) {
+  const account = await provider.lookup(pinnedSub||ownerEmail);
+  if(!account?.verified)return null;
+  return (pinnedSub ? account.sub===pinnedSub : account.email.toLowerCase()===ownerEmail) ? account : null;
 }
 export async function userChange(users:Profile[], command:any, provider:DirectoryProvider) {
   const name = typeof command.name==='string' ? command.name.trim() : '';
   const email = typeof command.email==='string' ? command.email.trim().toLowerCase() : '';
   if (!name || name.length>120 || !isStaffRole(command.role) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || email===ownerEmail)
     throw Error('Enter a valid name, email and platform role.');
-  const current = users.find(u=>u.email===email);
+  const current = command.type==='editUser' && command.sub
+    ? users.find(u=>u.sub===command.sub) : users.find(u=>u.email===email);
+  if(command.type==='editUser'&&!current)throw Error('Account not found.');
+  if(users.some(u=>u.email===email&&u.sub!==current?.sub))throw Error('Account identity conflict.');
   const pages=command.allowedPages;
   if(pages!==undefined&&(!Array.isArray(pages)||pages.some(page=>!workspacePages.includes(page))))throw Error('Invalid page permissions');
   const pageAccess=pages===undefined?{}:{allowedPages:[...new Set<WorkspacePage>(pages)]};
@@ -27,11 +32,10 @@ export async function userChange(users:Profile[], command:any, provider:Director
   const access=command.permissions!==undefined?{permissions}:current?.permissions?{permissions:rolePermissions(command.role)}:{};
   if(users.some(u=>u.role===command.role&&u.sub!==current?.sub))
     throw Error('This role is already assigned to an account.');
-  if(command.type==='editUser'){
-    if(!current)throw Error('Account not found.');
+  if(command.type==='editUser'&&current?.email===email){
     return {profile:{...current,...access,...pageAccess,name,role:command.role},invite:false};
   }
-  if(command.type!=='addUser' || current)throw Error('Account already managed or invalid operation.');
+  if(command.type!=='editUser' && (command.type!=='addUser' || current))throw Error('Account already managed or invalid operation.');
   const account = await provider.lookup(email) || await provider.create(email);
   if(!account.sub || account.email.toLowerCase()!==email || users.some(u=>u.sub===account.sub))throw Error('Account identity conflict.');
   return {profile:{sub:account.sub,...access,...pageAccess,code:'',email,name,role:command.role},invite:account.status==='FORCE_CHANGE_PASSWORD'};

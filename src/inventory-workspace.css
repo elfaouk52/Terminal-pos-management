@@ -267,13 +267,14 @@
 .settings-content {padding:0 1.25rem 1.25rem;}
 .settings-account-actions {display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;}
 .settings-account-actions label {margin:0;min-width:10rem;}
-.settings-users {display:grid;gap:.5rem;margin-block-end:1.25rem;}
-.settings-users article {
-  display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;padding:.7rem .85rem;
-  border:1px solid var(--workspace-border);border-radius:10px;
-}
-.settings-users article div {flex:1 1 14rem;min-width:0;overflow-wrap:anywhere;}
-.settings-users article small {display:block;}
+.role-owner,.role-slots article {border:1px solid var(--workspace-border);border-radius:12px;padding:1rem;}
+.role-owner {display:flex;gap:1rem;align-items:center;background:#f0f7fb;}
+.role-group {margin-block:1.25rem;}
+.role-slots {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));gap:.75rem;}
+.role-slots article {display:grid;align-content:start;justify-items:start;gap:.5rem;overflow-wrap:anywhere;}
+.role-slots h4 {margin:0;color:#125477;}
+.role-actions {display:flex;flex-wrap:wrap;gap:.4rem;}
+.role-actions .role-remove {color:#a12b35;}
 .settings-permissions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-block:.75rem;}
 .settings-permissions fieldset {min-width:0;margin:0;padding:.8rem 1rem;}
 .settings-permissions h4 {margin:.75rem 0 .3rem;}
@@ -288,3 +289,44 @@
 .standalone-settings main { max-width:1150px; margin-inline:auto; padding-block-end:2rem; }
 .standalone-settings .topbar { position:sticky; inset-block-start:0; }
 [dir="rtl"] .settings-back-icon { transform:rotate(180deg); }
+
+.signed-in-user {display:grid;gap:.15rem;min-width:0;text-align:start;margin-inline-end:.35rem;}
+.signed-in-user strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(22vw,14rem);}
+.signed-in-user small {font-size:.72rem;color:#47616b;text-align:start;}
+
+/* Use the available height for report rows while keeping data labels readable. */
+.operations-app .reports-page {
+  padding:clamp(.8rem,1.4vw,1.4rem) clamp(.75rem,2vw,2rem);
+}
+.operations-app .reports-page .operations-heading {
+  flex-flow:row wrap;
+  align-items:center;
+  padding:.75rem 1.2rem;
+  margin-block-end:.75rem;
+}
+.reports-page .operations-heading h1 {font-size:clamp(1.35rem,1.8vw,1.75rem);}
+.reports-page .operations-home {min-width:0;gap:.75rem;}
+.reports-page .sectionhead {padding:.8rem 1rem;align-items:center;}
+.reports-page .sectionhead p {margin-block:.15rem 0;}
+.reports-page .filter-strip {padding:.2rem 1rem .65rem;gap:.55rem;}
+.reports-page :is(.filter-strip,.headingactions,.sectionhead) :is(button,select,input) {
+  min-height:2.15rem;
+  padding:.3rem .6rem;
+}
+.reports-page .tablewrap :is(th,td) {
+  padding:.5rem .6rem;
+  font-size:.8125rem;
+  line-height:1.5;
+  font-variant-numeric:tabular-nums;
+}
+.reports-page .tablewrap .textbutton {min-width:1.5rem;min-height:1.5rem;font-size:inherit;}
+.reports-page .operations-section-body {padding:.6rem 1rem;}
+.reports-page .operations-empty {margin-block:.3rem;padding:.8rem;}
+@media (pointer:coarse) {
+  .reports-page :is(.filter-strip,.headingactions,.sectionhead) :is(button,select,input) {min-height:2.75rem;}
+}
+
+.standalone-settings .operations-heading {display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;}
+.account-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:1rem;margin:0 1.25rem 1rem;}
+.account-details dt {font-size:.85rem;color:#496275;}
+.account-details dd {margin:.25rem 0 0;font-weight:600;overflow-wrap:anywhere;}

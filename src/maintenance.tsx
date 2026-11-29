@@ -1,4 +1,4 @@
-import {currentCondition} from './engine';
+import {currentCondition,serviceOrigin} from './engine';
 import {t,workspaceLocale} from './i18n';
 import React, {useState} from 'react';
 import {Condition, Device, Event, State, isMaintenanceOverdue} from './engine';
@@ -20,7 +20,7 @@ const statusLabels = {
 };
 
 export function isServiceReturn(event: Event) {
-  return event.before?.status === 'maintenance' && event.after.status === 'warehouse'
+  return event.before?.status === 'maintenance' && ['warehouse','assigned'].includes(event.after.status)
     && (event.phase === 'approved' || (!event.phase && event.action === 'Receive from maintenance'));
 }
 
@@ -34,9 +34,10 @@ export function sortedActiveRepairs(devices: Device[], today?: string) {
 
 type FollowUpAction = 'repair' | 'repairFailed' | 'inspect';
 
-function FollowUp({device,warehouses,busy,submit,cancel}: {
+function FollowUp({device,warehouses,needsWarehouse,direct,busy,submit,cancel}: {
   device:Device;
   warehouses:string[];
+  needsWarehouse:boolean;direct:boolean;
   busy:boolean;
   submit:Props['submit'];
   cancel:()=>void;
@@ -66,9 +67,9 @@ function FollowUp({device,warehouses,busy,submit,cancel}: {
           <option value="inspect">{t("Update follow-up date")}</option>
         </select></label>
         {action==='repair' ? <>
-          <label>{t("Receiving warehouse")}<select required value={warehouse} onChange={e=>setWarehouse(e.target.value)}>
+          {needsWarehouse&&<label>{t("Receiving warehouse")}<select required value={warehouse} onChange={e=>setWarehouse(e.target.value)}>
             {warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}
-          </select></label>
+          </select></label>}
           <label>{t("Returned serial")}<input required maxLength={150} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
         </> : <label>{t("Expected return date")}<input type="date" required={action==='inspect'} value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
         <label>{t("Screen")}<select value={condition.screen} onChange={e=>setCondition({...condition,screen:e.target.value})}>
@@ -83,7 +84,7 @@ function FollowUp({device,warehouses,busy,submit,cancel}: {
         </label>
       </div>
       <div className="modalfoot"><button type="button" disabled={busy} onClick={cancel}>{t("Cancel")}</button>
-        <button className="primary" disabled={busy||!note.trim()} type="submit">{t("Submit for approval")}</button>
+        <button className="primary" disabled={busy||!note.trim()} type="submit">{t(direct&&action!=='inspect'?'Save record':'Submit for approval')}</button>
       </div>
     </form>
   </section>;
@@ -132,7 +133,7 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
     ])];
   }
   return <section>
-    {editDevice&&canEdit&&!pending.has(editDevice.id)&&<FollowUp key={editDevice.id} device={editDevice} warehouses={state.warehouses}
+    {editDevice&&canEdit&&!pending.has(editDevice.id)&&<FollowUp key={editDevice.id} device={editDevice} warehouses={state.warehouses} direct={!!state.roleWorkflow} needsWarehouse={!state.roleWorkflow||(!serviceOrigin(state,editDevice).rep&&!serviceOrigin(state,editDevice).warehouse)}
       busy={busy} submit={submit} cancel={()=>setEditing('')}/>}
     <div className="panel">
       <div className="sectionhead"><h2>{t("Maintenance register")}</h2>

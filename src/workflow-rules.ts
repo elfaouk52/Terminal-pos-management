@@ -30,11 +30,16 @@ export function visibleNotices(state: State, identity: Identity) {
   return (state.notices || []).filter(notice => identity.role==='Owner'||(identity.role&&notice.roles.includes(identity.role)));
 }
 
+export function directServiceMovement(state:Pick<State,'roleWorkflow'>,identity:Identity|null|undefined,action:string) {
+  return !!state.roleWorkflow&&identity?.role==='OperationsManagers'&&['maintenance','repair','repairFailed'].includes(action);
+}
+
 export function movementAllowed(state: State, identity: Identity | null | undefined, action: string) {
   if (!identity?.role) return false;
   if (!state.roleWorkflow) return !isFinance(identity.role) && !(action === 'intake' && identity.role === 'OperationsManagers');
   if (action === 'intake' || action === 'terminate') return isFinance(identity.role) && permitted(identity,action==='intake'?'receive':'bankReturn');
   if (!permitted(identity,'movement')) return false;
+  if (['maintenance','repair','repairFailed'].includes(action)) return directServiceMovement(state,identity,action);
   if (action === 'assign') return false;
   if (action === 'archive' || action === 'restore') return identity.role === 'Owner';
   return identity.role === 'OperationsManagers' || isFinance(identity.role);
@@ -50,7 +55,11 @@ export function movementReviewer(request: CustodyRequest, state: Pick<State,'rol
 
 export function mayDecideMovement(request: CustodyRequest, identity: Identity | null | undefined, state: Pick<State,'roleWorkflow'>) {
   if (!canProcessRequest(identity,'review') || !identity?.id || !identity.role || identity.id === request.actorId || request.status !== 'pending' || request.allocation) return false;
-  if (state.roleWorkflow && request.command.action === 'assign') return false;
+  // Requests already queued before activation still need an independent decision.
+  if (state.roleWorkflow && !request.flow) {
+    if (isBankRequest(request)) return isFinance(identity.role);
+    return identity.role==='OperationsManagers'||isFinance(identity.role);
+  }
   const reviewer = movementReviewer(request, state);
   return reviewer ? identity.role === reviewer : ['FinanceManagers', 'OperationsManagers'].includes(identity.role);
 }

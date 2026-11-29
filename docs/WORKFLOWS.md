@@ -4,26 +4,31 @@
 The approvals list displays one row per request. Open the request code for its
 device and charger totals, item details, history and applicable decision controls.
 
-## Activate the new roles
+## Configure staff roles
 
-The verified main administrator configures one Finance Lead, one Finance Officer
-and two Operations users in **Users & roles**. Choose **Activate new roles** after
-deciding any assignments still pending under the old rules. Existing accounts and
-records remain in the workspace. Former Device Manager and Finance Manager
-accounts cannot access inventory until the administrator assigns an active role.
+The verified main administrator assigns one Finance Lead, one Finance Officer
+and two numbered Operations accounts under **Users & roles**. Staff workflows
+are available as soon as a supported role is assigned, subject to its page and
+action permissions. A request that needs an approver still requires an eligible
+account. Existing records remain in the workspace.
 
 ## Bank batches
 
 1. Either Finance user uploads the receipt file and scans its serials. Missing, repeated or unexpected serials block a bulk receipt.
-2. The other Finance user reviews the models, quantities, chargers and bank. Approval adds the devices to the warehouse. Rejection files the proposed receipt in Trash.
-3. Bank returns follow the same independent approval. Operations receives an informational notification after a bank batch is approved.
+2. The prepared request goes directly to Operations for final acceptance.
+   Operations scans the assigned serials or explicitly accepts without scanning
+   all serials and enters a reason. The decision and reason are recorded.
+3. The super admin selects individual permissions within each role from Settings.
+   Existing allocations already awaiting a second Finance decision can still be
+   processed from Approvals.
 
-## Allocation to a representative
+## Maintenance custody
 
-1. Operations 1 or 2 selects the bank, representative and quantity. Either Finance user accepts the request and scans the devices.
-2. The other Finance user reviews the prepared serials. Rejection closes the allocation in deleted actions and releases its reservations.
-3. After financial approval either Operations user scans the full batch. A match records custody. Rejection returns the same request to Finance for correction and a fresh independent review.
-4. The super admin selects individual permissions within each role from Settings. Existing shared Operations accounts receive distinct numbered slots.
+Operations records sending a device to maintenance and receiving it back directly.
+A device sent from a representative's custody keeps that representative association
+and returns to the same representative. A warehouse-held device returns to its
+original warehouse. For older repairs with no recoverable origin, Operations
+selects a warehouse when receiving the device.
 
 ## Inventory control center
 

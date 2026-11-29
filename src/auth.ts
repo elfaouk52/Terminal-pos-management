@@ -89,3 +89,7 @@ export async function changePassword(previous:string,next:string){
  validateNewPassword(next);
  await cognito('ChangePassword',{AccessToken:accessToken,PreviousPassword:previous,ProposedPassword:next});
 }
+
+export async function verifyLoginEmail(code:string){
+ await cognito('VerifyUserAttribute',{AccessToken:accessToken,AttributeName:'email',Code:code.trim()});
+}
