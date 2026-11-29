@@ -452,6 +452,7 @@ const strings:Record<string,string>={
   "Users and roles": "المستخدمون والصلاحيات",
   "Close": "إغلاق",
   "Name": "الاسم",
+  "Account code": "كود المستخدم",
   "Email": "البريد الإلكتروني",
   "Role": "الدور",
   "Cancel edit": "إلغاء التعديل",

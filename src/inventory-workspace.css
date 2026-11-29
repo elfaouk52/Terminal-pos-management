@@ -325,3 +325,8 @@
 @media (pointer:coarse) {
   .reports-page :is(.filter-strip,.headingactions,.sectionhead) :is(button,select,input) {min-height:2.75rem;}
 }
+
+.standalone-settings .operations-heading {display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;}
+.account-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:1rem;margin:0 1.25rem 1rem;}
+.account-details dt {font-size:.85rem;color:#496275;}
+.account-details dd {margin:.25rem 0 0;font-weight:600;overflow-wrap:anywhere;}

@@ -1,6 +1,6 @@
 import {notifyReviewers,defaultMail} from './review-mail';
 import {emptyState,applyCommand,type ManagerRole} from '../src/engine';
-import {DirectoryProvider,Profile,ownerSubject,userChange,prepareAccounts} from './directory';
+import {DirectoryProvider,Profile,ownerEmail,ownerSubject,userChange,prepareAccounts} from './directory';
 import {canProcessRequest,isStaffRole,permitted} from '../src/account-permissions';
 import {visibleNotices} from '../src/workflow-rules';
 export type Store={read:()=>Promise<{document:any;etag?:string}>;write:(document:any,etag?:string)=>Promise<void>};
@@ -25,7 +25,7 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
  const roleWorkflow=doc.state.roleWorkflow===true||users.some(user=>isStaffRole(user.role));
  const currentState=roleWorkflow?{...doc.state,roleWorkflow:true}:doc.state;
  const role:ManagerRole=isOwner?'Owner':opsRoles.includes(profile.role)?'OperationsManagers':profile.role as ManagerRole;
- const identity={allowedPages:isOwner?undefined:profile.allowedPages,permissions:isOwner?undefined:profile.permissions,id:claims.sub,name:profile?.name||(isOwner?'Omar Helmy':claims.username||claims.sub),code:directory.active.code,preferredLanguage:directory.active.language??'en',role,isOwner,canEdit:true};
+ const identity={email:isOwner?ownerEmail:profile.email,allowedPages:isOwner?undefined:profile.allowedPages,permissions:isOwner?undefined:profile.permissions,id:claims.sub,name:profile?.name||(isOwner?'Omar Helmy':claims.username||claims.sub),code:directory.active.code,preferredLanguage:directory.active.language??'en',role,isOwner,canEdit:true};
  const notices=(document:any)=>visibleNotices(document.state,identity).map(entry=>({...entry,readBy:entry.readBy?.includes(identity.id)?[identity.id]:[]}));
  const view=(document:any)=>({revision:document.revision,state:{...document.state,...(roleWorkflow||document.state.roleWorkflow?{roleWorkflow:true,notices:notices(document)}:{})},identity,...(isOwner?{users:document.users||[]}:{})});
  if(method==='GET'){
