@@ -20,7 +20,7 @@ test('owner invitation binds unique subject code and immediate directory permiss
  const user=a.users[0];const b=await f.call(user.sub,undefined,'');assert.equal(b.identity.role,'FinanceLead');assert.equal(b.identity.code,user.code);assert.equal(b.users,undefined);
  assert.equal((await f.call('owner-sub',add)).status,400);
  const d=await f.call('owner-sub',{...add,type:'editUser',role:'FinanceOfficer'});assert.equal(d.users[0].code,user.code);
- assert.equal((await f.call(user.sub,{type:'settings'},'Admins')).status,403);
+ assert.match((await f.call(user.sub,{type:'settings',kind:'warehouses',name:'Unauthorized'},'Admins')).error,/authorized account/);
 });
 test('owner email claim, groups and unverified owner attribute cannot grant access to administration',async()=>{
  const f=fixture();assert.equal((await f.call('spoofed',add)).status,403);f.accounts.get(ownerEmail)!.verified=false;assert.equal((await f.call('owner-sub',add)).status,403);

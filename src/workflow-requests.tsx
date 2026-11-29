@@ -73,6 +73,7 @@ function OperationsScan({request,busy,save}: {request:CustodyRequest;busy:boolea
   const [input,setInput]=useState('');
   const [note,setNote]=useState('');
   const [error,setError]=useState('');
+  const [skipVerification,setSkipVerification]=useState(false);
   const id=useId();
   const {unexpected,missing,verified}=matchAllocationScans(request,scans,excluded);
   const scanned=new Set(scans.map(serialKey));
@@ -107,17 +108,18 @@ function OperationsScan({request,busy,save}: {request:CustodyRequest;busy:boolea
       <thead><tr>{['Serial','TID','Model','Status','Action'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
       <tbody>{request.changes.map(({after})=>{
         const key=serialKey(after.serial), removed=leftOut.has(key), matched=scanned.has(key)&&!removed;
-        return <tr className={'approval-row '+(matched?'approved':'rejected')} key={after.id}>
+        return <tr className={'approval-row '+(matched?'approved':removed?'rejected':'pending')} key={after.id}>
           <td dir="ltr">{after.serial}</td><td dir="ltr">{after.tid}</td><td>{after.model}</td>
           <td>{t(matched?'Serial matched':removed?'Excluded from allocation':'Awaiting serial scan')}</td>
           <td>{!request.allocation?.bank&&<button disabled={busy} onClick={()=>toggle(after.serial)}>{t(removed?'Include serial again':'Exclude serial')}</button>}</td>
         </tr>;
       })}</tbody>
     </table></div>
-    <label>{t('Review note (required for rejection or exclusion)')}<textarea maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/></label>
+    <label><input type="checkbox" checked={skipVerification} onChange={e=>setSkipVerification(e.target.checked)}/> {t('I accept this allocation without scanning all serials')}</label>
+    <label>{t(skipVerification?'Reason for skipping serial verification':'Review note (required for rejection or exclusion)')}<textarea maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/></label>
     <div className="batch-actions">
-      <button className="primary" disabled={busy||!verified.length||!!input.trim()||!!missing.length||!!unexpected.length||!!excluded.length&&!note.trim()}
-        onClick={()=>void save({type:'confirmAllocation',requestId:request.id,scans,excluded,reason:note})}>{t('Approve verified allocation')} ({verified.length})</button>
+      <button className="primary" disabled={busy||(skipVerification?(!note.trim()||!!excluded.length):(!verified.length||!!input.trim()||!!missing.length||!!unexpected.length||!!excluded.length&&!note.trim()))}
+        onClick={()=>void save({type:'confirmAllocation',requestId:request.id,scans,excluded,skipVerification,reason:note})}>{t(skipVerification?'Approve without serial verification':'Approve verified allocation')} ({skipVerification?request.changes.length:verified.length})</button>
       <button disabled={busy||!note.trim()} onClick={()=>void save({type:'returnAllocation',requestId:request.id,reason:note})}>{t('Reject batch and return to Finance')}</button>
     </div>
   </section>;

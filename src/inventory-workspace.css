@@ -288,3 +288,7 @@
 .standalone-settings main { max-width:1150px; margin-inline:auto; padding-block-end:2rem; }
 .standalone-settings .topbar { position:sticky; inset-block-start:0; }
 [dir="rtl"] .settings-back-icon { transform:rotate(180deg); }
+
+.signed-in-user {display:grid;gap:.15rem;min-width:0;text-align:start;margin-inline-end:.35rem;}
+.signed-in-user strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(22vw,14rem);}
+.signed-in-user small {font-size:.72rem;color:#47616b;text-align:start;}

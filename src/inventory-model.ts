@@ -1,4 +1,4 @@
-import {isMaintenanceOverdue, type CustodyRequest, type Device, type Event, type Rep, type State} from './engine';
+import {confirmedMovement,isMaintenanceOverdue, type CustodyRequest, type Device, type Event, type Rep, type State} from './engine';
 import {latestEventTimes, matchesActionDate, type DateRange} from './last-action-date';
 import {requestCode} from './workflow-rules';
 
@@ -158,13 +158,7 @@ export function inventoryGroups(devices: Device[], index: InventoryIndex, dimens
 export const movementTypes = ['intake','assign','warehouse','maintenance','repair','terminate','inspect','archive','restore','other'] as const;
 export type MovementType = typeof movementTypes[number];
 
-// Legacy rows with no phase are recorded movements. An explicit pending approval,
-// proposal, rejection or representative-profile audit is not a confirmed movement.
-export function confirmedMovement(event: Event) {
-  return event.phase === 'approved' ||
-    (!event.phase && !event.repAfter && !event.relatedEvent && event.approval?.status !== 'pending' &&
-      !/^(requested|rejected):/i.test(event.action));
-}
+export {confirmedMovement} from './engine';
 
 export function movementType(event: Event): MovementType {
   const {before, after} = event;
@@ -173,7 +167,7 @@ export function movementType(event: Event): MovementType {
   if (before?.status !== after.status) {
     switch (after.status) {
       case 'warehouse': return !before ? 'intake' : before.status === 'maintenance' ? 'repair' : 'warehouse';
-      case 'assigned': return 'assign';
+      case 'assigned': return before?.status==='maintenance'?'repair':'assign';
       case 'maintenance': return 'maintenance';
       case 'terminated': return 'terminate';
     }

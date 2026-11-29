@@ -6,6 +6,12 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+  "Request allocation": "طلب تخصيص أجهزة",
+  "I accept this allocation without scanning all serials": "أقرّ بقبول التخصيص دون التحقق من جميع السيريالات",
+  "Approve without serial verification": "قبول دون التحقق من السيريالات",
+  "Reason for skipping serial verification": "سبب تجاوز التحقق من السيريالات",
+  "Enter a reason to approve without serial verification": "أدخل سبب قبول التخصيص دون التحقق من السيريالات",
+  "Recorded directly by Operations": "سُجّلت الحركة مباشرة بواسطة العمليات",
   "Account menu": "قائمة الحساب",
   "Change language": "تغيير اللغة",
   "Back to workspace": "العودة إلى مساحة العمل",

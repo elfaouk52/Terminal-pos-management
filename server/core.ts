@@ -22,11 +22,12 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
  const profile=users.find(user=>user.sub===claims.sub);
  if(!isOwner&&!isStaffRole(profile?.role))return result(403,{error:'Ask the owner to configure your account.'});
  const opsRoles=['Operations1','Operations2'];
- const roleWorkflow=doc.state.roleWorkflow===true;
+ const roleWorkflow=doc.state.roleWorkflow===true||users.some(user=>isStaffRole(user.role));
+ const currentState=roleWorkflow?{...doc.state,roleWorkflow:true}:doc.state;
  const role:ManagerRole=isOwner?'Owner':opsRoles.includes(profile.role)?'OperationsManagers':profile.role as ManagerRole;
  const identity={allowedPages:isOwner?undefined:profile.allowedPages,permissions:isOwner?undefined:profile.permissions,id:claims.sub,name:profile?.name||(isOwner?'Omar Helmy':claims.username||claims.sub),code:directory.active.code,preferredLanguage:directory.active.language??'en',role,isOwner,canEdit:true};
  const notices=(document:any)=>visibleNotices(document.state,identity).map(entry=>({...entry,readBy:entry.readBy?.includes(identity.id)?[identity.id]:[]}));
- const view=(document:any)=>({revision:document.revision,state:{...document.state,...(roleWorkflow||document.state.roleWorkflow?{notices:notices(document)}:{})},identity,...(isOwner?{users:document.users||[]}:{})});
+ const view=(document:any)=>({revision:document.revision,state:{...document.state,...(roleWorkflow||document.state.roleWorkflow?{roleWorkflow:true,notices:notices(document)}:{})},identity,...(isOwner?{users:document.users||[]}:{})});
  if(method==='GET'){
    if(event.queryStringParameters?.view==='notifications')return result(200,{unread:notices(doc).filter(entry=>!entry.readBy?.length).length});
    if(!directory.changed)return result(200,view(doc));
@@ -50,7 +51,7 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
  }
  if(command?.type==='activateRoleWorkflow'){
    if(!isOwner)return result(403,{error:'Only the owner can manage users.'});
-   if(roleWorkflow)return result(400,{error:'The new roles are already active.'});
+   if(doc.state.roleWorkflow)return result(400,{error:'The new roles are already active.'});
    if(!['FinanceLead','FinanceOfficer'].every(role=>users.filter(u=>u.role===role).length===1)||users.filter(u=>opsRoles.includes(u.role)).length!==2)
      return result(400,{error:'Configure one Finance Lead, one Finance Officer and two Operations accounts first.'});
    if(doc.state.requests?.some(r=>r.status==='pending'&&r.command.action==='assign'))
@@ -89,7 +90,7 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
  }
  if(!roleWorkflow&&!isOwner&&(!['approve','reject'].includes(command?.type)||!permitted(identity,'review')))
    return result(403,{error:'Activate the new roles first'});
- let state;try{state=applyCommand(doc.state,command,identity.name,identity)}catch(e:any){return result(400,{error:e.message})}
+ let state;try{state=applyCommand(currentState,command,identity.name,identity)}catch(e:any){return result(400,{error:e.message})}
  const newNotices=(state.notices||[]).slice(0,(state.notices?.length||0)-(doc.state.notices?.length||0));
  const missingApprover=newNotices.some(entry=>{
   if(!['bankReview','financeReview','allocationReview','allocationReady','movementReview'].includes(entry.kind))return false;
