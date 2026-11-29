@@ -1,6 +1,6 @@
 import type {CustodyRequest, Device, Identity, ManagerRole, State} from './engine';
 
-import {permitted} from './account-permissions';
+import {canOpenPage,canProcessRequest,permitted} from './account-permissions';
 export const financeRoles = ['FinanceLead', 'FinanceOfficer'] as const;
 export type FinanceRole = typeof financeRoles[number];
 export function isFinance(role: ManagerRole | null | undefined): role is FinanceRole {
@@ -26,6 +26,7 @@ export type WorkflowNotice = {
 };
 
 export function visibleNotices(state: State, identity: Identity) {
+  if (!canOpenPage(identity,'Approvals')) return [];
   return (state.notices || []).filter(notice => identity.role && notice.roles.includes(identity.role));
 }
 
@@ -48,7 +49,7 @@ export function movementReviewer(request: CustodyRequest, state: Pick<State,'rol
 }
 
 export function mayDecideMovement(request: CustodyRequest, identity: Identity | null | undefined, state: Pick<State,'roleWorkflow'>) {
-  if (!permitted(identity,'review') || !identity?.id || !identity.role || identity.id === request.actorId || request.status !== 'pending' || request.allocation) return false;
+  if (!canProcessRequest(identity,'review') || !identity?.id || !identity.role || identity.id === request.actorId || request.status !== 'pending' || request.allocation) return false;
   if (state.roleWorkflow && request.command.action === 'assign') return false;
   const reviewer = movementReviewer(request, state);
   return reviewer ? identity.role === reviewer : ['FinanceManagers', 'OperationsManagers'].includes(identity.role);
@@ -56,18 +57,18 @@ export function mayDecideMovement(request: CustodyRequest, identity: Identity | 
 
 export function mayPrepareAllocation(request: CustodyRequest, identity: Identity | null | undefined) {
   const a = request.allocation;
-  if (!permitted(identity,'prepare') || !a || !identity?.id || !isFinance(identity.role)) return false;
+  if (!canProcessRequest(identity,'prepare') || !a || !identity?.id || !isFinance(identity.role)) return false;
   return a.stage === 'requested' ? identity.id !== request.actorId
     : a.stage === 'revision' || (a.stage === 'preparing' && identity.id === a.preparedBy);
 }
 
 export function mayCheckAllocation(request: CustodyRequest, identity: Identity | null | undefined) {
   const a = request.allocation;
-  return permitted(identity,'review') && a?.stage === 'financeCheck' && !!identity?.id && identity.role === a.reviewRole && identity.id !== a.preparedBy;
+  return canProcessRequest(identity,'review') && a?.stage === 'financeCheck' && !!identity?.id && identity.role === a.reviewRole && identity.id !== a.preparedBy;
 }
 
 export function mayReviewAllocation(request: CustodyRequest, identity: Identity | null | undefined) {
-  return permitted(identity,'review') && request.allocation?.stage === 'operations' && identity?.role === 'OperationsManagers' &&
+  return canProcessRequest(identity,'review') && request.allocation?.stage === 'operations' && identity?.role === 'OperationsManagers' &&
     !!identity.id && identity.id !== request.allocation.preparedBy;
 }
 

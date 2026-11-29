@@ -104,3 +104,18 @@ test('only four unique staff slots can be assigned, even before workflow activat
  assert.equal((await f.call('owner-sub',{type:'activateRoleWorkflow'})).status,200);
  assert.equal((await f.call('owner-sub',{...add,role:'Viewers'})).status,400);
 });
+
+test('page access and allowed actions are saved independently for each staff account',async()=>{
+ const f=fixture();
+ const saved=await f.call('owner-sub',{...add,allowedPages:['Terminals'],permissions:['receive']});
+ assert.equal(saved.status,200);
+ const user=saved.users[0];
+ const signIn=await f.call(user.sub);
+ assert.deepEqual(signIn.identity.allowedPages,['Terminals']);
+ assert.deepEqual(signIn.identity.permissions,['receive']);
+ assert.equal((await f.call('owner-sub',{...add,type:'editUser',allowedPages:['Unknown']})).status,400);
+ const edited=await f.call('owner-sub',{...add,type:'editUser',allowedPages:[],permissions:['receive']});
+ assert.equal(edited.status,200);
+ assert.deepEqual((await f.call(user.sub)).identity.allowedPages,[]);
+ assert.equal((await f.call('owner-sub')).identity.allowedPages,undefined);
+});

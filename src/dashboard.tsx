@@ -1,12 +1,12 @@
 import {currentCondition} from './engine';
-import {t,translateMessage,workspaceLocale} from './i18n';
+import {setLanguage,t,translateMessage,workspaceLocale} from './i18n';
 'use client';
 import {WorkspaceSession} from './workspace-session';
 import Scanner,{scanMovementActions} from './scanner';
 import Maintenance from './maintenance';
-import {permitted,staffTitles,type StaffRole} from './account-permissions';
-import {Bell} from 'lucide-react';
-import AccountMenu from './account-menu';
+import {canOpenPage,permitted,staffTitles,type StaffRole} from './account-permissions';
+import {Bell,Settings} from 'lucide-react';
+import AccountSettings from './account-settings';
 import {noActionDateFilter,type ActionDateFilter} from './last-action-filter';
 import {actionDateRange} from './last-action-date';
 import {eligibleDeviceMovement,filterInventory,inventoryIndex,stockSummary,type InventoryFilter} from './inventory-model';
@@ -35,8 +35,11 @@ function demoState(){let s=emptyState();s=applyDemoSeed(s,{type:'settings',kind:
 function download(name:string,rows:any[][]){const q=(v:any)=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';const u=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
 export default function Dashboard(){
  const session=useRef(new WorkspaceSession());
- const [data,setData]=useState<State>(emptyState()),[revision,setRevision]=useState(0),[demo,setDemo]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[toast,setToast]=useState(''),[page,setPage]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('view')==='approvals'?'Approvals':'Overview'),[selected,setSelected]=useState<string[]>([]),[modal,setModal]=useState(''),[detail,setDetail]=useState<string|null>(null),[mobile,setMobile]=useState(false);
- const [identity,setIdentity]=useState<(Identity&{canEdit?:boolean})|null>(null);
+ const [data,setData]=useState<State>(emptyState()),[revision,setRevision]=useState(0),[demo,setDemo]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[toast,setToast]=useState(''),[requestedPage,setPage]=useState(()=>{
+  const view=typeof window==='undefined'?null:new URLSearchParams(window.location.search).get('view');
+  return view==='settings'?'Settings':view==='approvals'?'Approvals':'Overview';
+ }),[selected,setSelected]=useState<string[]>([]),[modal,setModal]=useState(''),[detail,setDetail]=useState<string|null>(null),[mobile,setMobile]=useState(false);
+ const [identity,setIdentity]=useState<(Identity&{isOwner?:boolean;preferredLanguage?:'ar'|'en'})|null>(null);
  const [demoRole,setDemoRole]=useState<StaffRole>('FinanceLead');
  const [openRequest,setOpenRequest]=useState('');
  const [preparing,setPreparing]=useState('');
@@ -48,11 +51,12 @@ export default function Dashboard(){
  const [requestKindFilter,setRequestKindFilter]=useState('all');
  const [requestFilter,setRequestFilter]=useState('pending'),[editRep,setEditRep]=useState('');
  const actingIdentity:Identity|null=demo?{id:'demo-'+demoRole,name:t(staffTitles[demoRole]),role:demoRole==='FinanceLead'||demoRole==='FinanceOfficer'?demoRole:'OperationsManagers',canEdit:true}:identity;
- const canEdit=demo||(!loading&&!!identity?.canEdit);
+ const canView=(destination:string)=>canOpenPage(actingIdentity,destination);
+ const page=canView(requestedPage)?requestedPage:canView('Overview')?'Overview':'Settings';
  const canRequestAllocation=permitted(actingIdentity,'request')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers';
- const canIntake=movementAllowed(data,actingIdentity,'intake');
+ const canIntake=canView('Terminals')&&movementAllowed(data,actingIdentity,'intake');
  const canMaintain=movementAllowed(data,actingIdentity,'repair');
- const canManageSettings=data.roleWorkflow?actingIdentity?.role==='Owner':canEdit;
+ const canManageSettings=actingIdentity?.role==='Owner';
  const canManageReps=canManageSettings||(permitted(actingIdentity,'representatives')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers');
  const scanActions=scanMovementActions
   .filter(action=>movementAllowed(data,actingIdentity,action));
@@ -65,7 +69,14 @@ export default function Dashboard(){
  const chargerFor=(serial:string)=>Object.hasOwn(bulkChargers,serial)?bulkChargers[serial]:cond.charger;
  const [rows,setRows]=useState(''),[tid,setTid]=useState(''),[serial,setSerial]=useState(''),[model,setModel]=useState('Newland N950'),[bank,setBank]=useState('SNB'),[warehouse,setWarehouse]=useState('Main warehouse'),[rep,setRep]=useState(''),[cond,setCond]=useState<Condition>(defaultCondition),[note,setNote]=useState(''),[action,setAction]=useState('assign'),[bulk,setBulk]=useState(false),[kind,setKind]=useState('reps'),[name,setName]=useState(''),[region,setRegion]=useState('Central');
  async function refresh(){session.current.invalidate();setLoading(true);setIdentity(null);setData(emptyState());try{await session.current.run(async()=>{const r=await apiFetch('/api/state');const v:any=await r.json();if(!r.ok)throw Error(v.error);return v},v=>{setData(v.state);setRevision(v.revision);setIdentity(v.identity);setError('')})}catch(e:any){setError(e.message)}finally{setLoading(false)}}
- useEffect(()=>{refresh()},[]);useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(''),4500);return()=>clearTimeout(t)}},[toast]);
+ useEffect(()=>{refresh()},[]);
+ useEffect(()=>{if(identity?.preferredLanguage)setLanguage(identity.preferredLanguage)},[identity?.id,identity?.preferredLanguage]);
+ useEffect(()=>{
+  const url=new URL(window.location.href);
+  if(requestedPage==='Settings')url.searchParams.set('view','settings');
+  else if(url.searchParams.get('view')==='settings')url.searchParams.delete('view');
+  if(url.href!==window.location.href)window.history.replaceState(null,'',url);
+ },[requestedPage]);useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(''),4500);return()=>clearTimeout(t)}},[toast]);
  useEffect(()=>{
   if(demo||!data.roleWorkflow||!identity?.role)return;
   let active=true;
@@ -93,7 +104,7 @@ export default function Dashboard(){
  const saveError=useRef('');
  async function saveForScanner(command:any){return await save(command)?true:{error:saveError.current}}
  async function save(command:any){saveError.current='';if(!demo&&(loading||!identity)){saveError.current='Load the authenticated workspace before making changes.';setError(saveError.current);return false;}session.current.invalidate();setBusy(true);setError('');try{if(demo){setData(applyCommand(data,command,actingIdentity!.name,actingIdentity!))}else{const r=await apiFetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,command})});const v:any=await r.json();if(!r.ok)throw Error(v.error);setData(v.state);setRevision(v.revision);setIdentity(v.identity);if(v.state.roleWorkflow){
-  if(command.type==='requestAllocation'){setPage('Approvals');setQueueOnly(false);setOpenRequest(v.state.requests[0].id);}
+  if(command.type==='requestAllocation'&&canOpenPage(v.identity,'Approvals')){setPage('Approvals');setQueueOnly(false);setOpenRequest(v.state.requests[0].id);}
  }else{
   const newIds=createdReviewIds(command.type,data,v.state,v.identity.id);if(newIds.length)setNotificationIds(newIds);
  }}setModal('');setSelected([]);setToast(demo?'Demo updated — no company records changed':'Saved to your workspace');return true}catch(e:any){saveError.current=e.message;setError(e.message);return false}finally{setBusy(false)}}
@@ -131,28 +142,30 @@ export default function Dashboard(){
   setFilters({});setPreferredAction('');setActionDates(noActionDateFilter);
  }
  function navigate(next:string){
-  setPage(next);setQueueOnly(false);setRequestFilter('pending');setRequestKindFilter('all');setOpenRequest('');
+  if(!canView(next)){setError('This page is disabled for your account');return false;}
+  setError('');setPage(next);setQueueOnly(false);setRequestFilter('pending');setRequestKindFilter('all');setOpenRequest('');
   setPreparing('');setMobile(false);setDetail(null);clearInventory();
   if(next==='Movements'){setActivity({});setMovementRoute(value=>value+1);}
+  return true;
  }
  function showInventory(focus:StockFocus,action=''){
-  navigate('Terminals');
+  if(!navigate('Terminals'))return;
   setFilters(focus);setPreferredAction(movementAllowed(data,actingIdentity,action)?action:'');
  }
  function showRequest(id:string){
-  navigate('Approvals');
+  if(!navigate('Approvals'))return;
   setOpenRequest(id);
  }
  function showRequests(mine:boolean,kind='all'){
-  navigate('Approvals');
+  if(!navigate('Approvals'))return;
   setQueueOnly(mine);setRequestKindFilter(kind);
  }
  function showActivity(focus:ActivityFocus={}){
-  navigate('Movements');
+  if(!navigate('Movements'))return;
   setActivity(focus);
  }
  function receive(){
-  navigate('Terminals');
+  if(!navigate('Terminals'))return;
   openIntake();
  }
  function toggleSelection(ids:string[],add:boolean){
@@ -182,15 +195,15 @@ export default function Dashboard(){
  let intakeMatched=false;
  if(bulk&&rows.trim())try{intakeMatched=reconcile(normalizeRows(parseText(rows)).map(row=>row.serial),scans).matched;}catch{}
  const selectedAction=page==='Trash'?'restore':preferredAction||(actingIdentity?.role==='FinanceOfficer'?'terminate':'assign');
- return <><WorkspaceShell page={page} mobile={mobile} toggleMenu={()=>setMobile(!mobile)} navigate={navigate}
+ return <><WorkspaceShell page={page} mobile={mobile} toggleMenu={()=>setMobile(!mobile)} navigate={navigate} canView={canView}
   queue={myQueue.length} overdue={stock.overdue}
   account={<>
-   {data.roleWorkflow?<Notifications state={data} identity={identity} unread={unread} busy={busy}
+   {canView('Approvals')&&(data.roleWorkflow?<Notifications state={data} identity={identity} unread={unread} busy={busy}
     onOpen={refreshWorkflow} onRead={async (noticeId,requestId)=>{
      showRequest(requestId);
      if(!data.notices?.find(notice=>notice.id===noticeId)?.readBy?.length)await save({type:'readNotice',noticeId});
-    }}/>:<button className="iconbtn" aria-label={t('Notifications')+' ('+myQueue.length+')'} onClick={()=>showRequests(true)}><Bell size={18}/>{myQueue.length>0&&<b>{myQueue.length}</b>}</button>}
-   <AccountMenu identity={demo?null:identity} onChange={refresh}/>
+    }}/>:<button className="iconbtn" aria-label={t('Notifications')+' ('+myQueue.length+')'} onClick={()=>showRequests(true)}><Bell size={18}/>{myQueue.length>0&&<b>{myQueue.length}</b>}</button>)}
+   <button className="iconbtn" aria-label={t('Settings')} aria-current={page==='Settings'?'page':undefined} onClick={()=>navigate('Settings')}><Settings size={19}/></button>
   </>}
   actions={<>
    {page==='Overview'&&!demo&&<button disabled={busy||loading} onClick={()=>{
@@ -239,12 +252,18 @@ export default function Dashboard(){
   <WorkflowRequests state={data} requests={queueOnly?myQueue:data.requests||[]} filter={queueOnly?'pending':requestFilter}
    statusControl={<select disabled={queueOnly} aria-label={t('Request status')} value={requestFilter} onChange={e=>setRequestFilter(e.target.value)}>
       {['pending','approved','rejected','all'].map(value=><option key={value} value={value}>{t(value)}</option>)}</select>} key={requestKindFilter} initialKind={requestKindFilter} open={openRequest} select={setOpenRequest} identity={actingIdentity} busy={busy} location={location} save={save}
-   viewDevice={setDetail} prepare={id=>{setPreparing(id);setPage('Assign');}}/>
+   viewDevice={setDetail} prepare={id=>{if(navigate('Assign'))setPreparing(id);}}/>
  </section>}
  {page==='Movements'&&<MovementRegister key={movementRoute} state={data} index={index} focus={activity} change={setActivity}
   location={location} openDevice={setDetail} openRequest={showRequest} exportCSV={download} approvalView={approvalView}/>}
  {page==='Representatives'&&<section className="panel"><div className="sectionhead"><div><h2>{t("Representatives & custody")}</h2><p>{t("Every representative belongs to a sales region")}</p></div><button disabled={!canManageReps} className="primary" onClick={()=>{setEditRep('');setKind('reps');setName('');setCode('');setPhone('');setCity('');setModal('settings')}}><Plus size={16}/> {t("Add representative")}</button></div>{canManageReps&&<RepresentativeImport state={data} busy={busy} submit={save}/>}<div className="repgrid">{data.reps.map(r=><div className="repcard" key={r.id}><div className="avatar pale">{r.name.charAt(0)}</div><h3>{r.name}</h3><p>{t(r.region)} · {r.city||t('City not recorded')}</p><p>{t("Code:")} {r.code||'Not recorded'}<br/>{t("Phone:")} {r.phone||'Not recorded'}</p><strong>{index.tracked.filter(d=>d.status==='assigned'&&d.rep===r.id).length}</strong><small>{t("devices in custody")}</small><button disabled={!canManageReps} onClick={()=>{setEditRep(r.id);setKind('reps');setName(r.name);setCode(r.code||'');setPhone(r.phone||'');setCity(r.city||'');setRegion(r.region);setModal('settings')}}>{t("Edit representative")}</button><button onClick={()=>showInventory({status:'assigned',scope:{rep:r.id}})}>{t("View assigned devices")} <ArrowUpRight size={16}/></button></div>)}{!data.reps.length&&<div className="empty"><Users size={32}/><h3>{t("Add your sales team")}</h3><p>{t("Create representatives before assigning devices.")}</p></div>}</div></section>}
- {page==='Settings'&&<><div className="notice"><ShieldCheck size={18}/><span>{t(data.roleWorkflow?'Each Finance officer needs the other officer’s approval. Operations verifies the allocated serials.':'Configure one Finance Lead, one Finance Officer and two Operations accounts first.')}</span></div><div className="settingsgrid">{['banks','warehouses','regions'].map(k=><section className="panel" key={k}><div className="sectionhead"><h2>{t(k)}</h2><button disabled={!canManageSettings} onClick={()=>{setEditRep('');setKind(k);setName('');setModal('settings')}}><Plus size={15}/> {t("Add")}</button></div><div className="settinglist">{data[k as 'banks'].map(n=><div key={n}><Building2 size={17}/>{t(n)}<CheckCircle2 size={15}/></div>)}</div></section>)}</div></>}
+ {page==='Settings'&&<>
+  <AccountSettings identity={identity} demo={demo} onChange={refreshWorkflow}/>
+  {canManageSettings&&<section className="workspace-resources">
+   <h2>{t('Workspace resources')}</h2>
+   <div className="settingsgrid">{['banks','warehouses','regions'].map(k=><section className="panel" key={k}><div className="sectionhead"><h2>{t(k)}</h2><button disabled={!canManageSettings} onClick={()=>{setEditRep('');setKind(k);setName('');setModal('settings')}}><Plus size={15}/> {t("Add")}</button></div><div className="settinglist">{data[k as 'banks'].map(n=><div key={n}><Building2 size={17}/>{t(n)}<CheckCircle2 size={15}/></div>)}</div></section>)}</div>
+  </section>}
+ </>}
  {page==='Reports'&&<InventoryAnalytics state={data} index={index} inventory={showInventory} activity={showActivity}/>}
  </>}
  <footer><span>{t("ARRAB TERMINAL OPERATIONS")}</span><span><ShieldCheck size={13}/> {demo?t('Isolated demo session'):t('Cloud records · Private access')} {t("· Riyadh time")}</span></footer></WorkspaceShell>
