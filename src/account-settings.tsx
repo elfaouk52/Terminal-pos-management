@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
-import {setLanguage,t,useLanguage,type Language} from './i18n';
+import {t} from './i18n';
 import {ChangePasswordButton} from './login';
-import {apiFetch,signOut} from './auth';
+import {apiFetch} from './auth';
 import type {Identity} from './engine';
 import {
  staffTitles,isStaffRole,type StaffRole,permissionLabels,rolePermissions,type Permission,
@@ -21,7 +21,6 @@ const actionLabels={...permissionLabels,review:'Review and decide requests',repr
 export default function AccountSettings({identity,demo,onChange}:{
  identity:(Identity&{isOwner?:boolean})|null;demo:boolean;onChange:()=>Promise<void>;
 }){
- const language=useLanguage();
  const [users,setUsers]=useState<Profile[]>([]),[revision,setRevision]=useState(0);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [form,setForm]=useState(blank),[editing,setEditing]=useState(false);
@@ -46,20 +45,6 @@ export default function AccountSettings({identity,demo,onChange}:{
  }
  useEffect(()=>{if(owner)void sync()},[owner]);
 
- async function chooseLanguage(next:Language){
-  if(demo){setLanguage(next);return;}
-  setBusy(true);setNotice('');
-  try{
-   const response=await apiFetch('/api/state');
-   const state=await response.json();
-   if(!response.ok)throw Error(state.error||'Unable to load accounts.');
-   const saved=await apiFetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({revision:state.revision,command:{type:'language',language:next}})});
-   const result=await saved.json();
-   if(!saved.ok)throw Error(result.error||'Unable to save language.');
-   setRevision(result.revision);setLanguage(next);await onChange();
-  }catch(error){setNotice(error.message)}finally{setBusy(false)}
- }
  function edit(user:Profile){
   setEditing(true);
   setForm({name:user.name,email:user.email,role:isStaffRole(user.role)?user.role:'',
@@ -69,13 +54,7 @@ export default function AccountSettings({identity,demo,onChange}:{
  return <div className="workspace-settings">
   <section className="panel settings-section">
    <div className="sectionhead"><h2>{t('My account')}</h2>{identity&&!demo&&<strong>{identity.name}</strong>}</div>
-   <div className="settings-content settings-account-actions">
-    <label>{t('Language')}<select value={language} disabled={busy}
-     onChange={event=>void chooseLanguage(event.target.value as Language)}>
-     <option value="en">English</option><option value="ar">العربية</option>
-    </select></label>
-    {!demo&&<><ChangePasswordButton/><button type="button" onClick={signOut}>{t('Sign out')}</button></>}
-   </div>
+   <div className="settings-content settings-account-actions">{!demo&&<ChangePasswordButton/>}</div>
   </section>
 
   {owner&&<section className="panel settings-section">

@@ -4,8 +4,8 @@ import {setLanguage,t,translateMessage,workspaceLocale} from './i18n';
 import {WorkspaceSession} from './workspace-session';
 import Scanner,{scanMovementActions} from './scanner';
 import Maintenance from './maintenance';
-import {canOpenPage,permitted,staffTitles,type StaffRole} from './account-permissions';
-import {Bell,Settings} from 'lucide-react';
+import {canOpenPage,permitted,staffTitles,workspacePages,type StaffRole} from './account-permissions';
+import AccountShortcuts from './account-shortcuts';
 import AccountSettings from './account-settings';
 import {noActionDateFilter,type ActionDateFilter} from './last-action-filter';
 import {actionDateRange} from './last-action-date';
@@ -44,6 +44,8 @@ export default function Dashboard(){
  const [openRequest,setOpenRequest]=useState('');
  const [preparing,setPreparing]=useState('');
  const [unread,setUnread]=useState(0);
+ const [seenLegacy,setSeenLegacy]=useState<string[]>([]);
+ const previousWorkspacePage=useRef('Overview');
  const [filters,setFilters]=useState<InventoryFilter>({});
  const [preferredAction,setPreferredAction]=useState('');
  const [activity,setActivity]=useState<ActivityFocus>({});
@@ -52,7 +54,7 @@ export default function Dashboard(){
  const [requestFilter,setRequestFilter]=useState('pending'),[editRep,setEditRep]=useState('');
  const actingIdentity:Identity|null=demo?{id:'demo-'+demoRole,name:t(staffTitles[demoRole]),role:demoRole==='FinanceLead'||demoRole==='FinanceOfficer'?demoRole:'OperationsManagers',canEdit:true}:identity;
  const canView=(destination:string)=>canOpenPage(actingIdentity,destination);
- const page=canView(requestedPage)?requestedPage:canView('Overview')?'Overview':'Settings';
+ const page=canView(requestedPage)?requestedPage:workspacePages.find(canView)??'Workspace settings';
  const canRequestAllocation=permitted(actingIdentity,'request')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers';
  const canIntake=canView('Terminals')&&movementAllowed(data,actingIdentity,'intake');
  const canMaintain=movementAllowed(data,actingIdentity,'repair');
@@ -143,7 +145,12 @@ export default function Dashboard(){
  }
  function navigate(next:string){
   if(!canView(next)){setError('This page is disabled for your account');return false;}
-  setError('');setPage(next);setQueueOnly(false);setRequestFilter('pending');setRequestKindFilter('all');setOpenRequest('');
+  setError('');
+  if(next==='Settings'){
+   if(page!=='Settings')previousWorkspacePage.current=page;
+   setMobile(false);setPage(next);return true;
+  }
+  setPage(next);setQueueOnly(false);setRequestFilter('pending');setRequestKindFilter('all');setOpenRequest('');
   setPreparing('');setMobile(false);setDetail(null);clearInventory();
   if(next==='Movements'){setActivity({});setMovementRoute(value=>value+1);}
   return true;
@@ -197,13 +204,18 @@ export default function Dashboard(){
  const selectedAction=page==='Trash'?'restore':preferredAction||(actingIdentity?.role==='FinanceOfficer'?'terminate':'assign');
  return <><WorkspaceShell page={page} mobile={mobile} toggleMenu={()=>setMobile(!mobile)} navigate={navigate} canView={canView}
   queue={myQueue.length} overdue={stock.overdue}
-  account={<>
-   {canView('Approvals')&&(data.roleWorkflow?<Notifications state={data} identity={identity} unread={unread} busy={busy}
-    onOpen={refreshWorkflow} onRead={async (noticeId,requestId)=>{
+  onBack={page==='Settings'?()=>setPage(previousWorkspacePage.current):undefined}
+  account={(demo||identity)&&<>
+   {canView('Approvals')&&<Notifications state={data} identity={actingIdentity} busy={busy}
+    unread={data.roleWorkflow?(demo?(data.notices||[]).filter(notice=>!notice.readBy?.includes(actingIdentity?.id)).length:unread):
+     myQueue.filter(request=>!seenLegacy.includes(request.id)).length}
+    legacyRequests={data.roleWorkflow?undefined:myQueue} seenLegacy={seenLegacy} onOpen={refreshWorkflow}
+    onRead={async (noticeId,requestId)=>{
      showRequest(requestId);
-     if(!data.notices?.find(notice=>notice.id===noticeId)?.readBy?.length)await save({type:'readNotice',noticeId});
-    }}/>:<button className="iconbtn" aria-label={t('Notifications')+' ('+myQueue.length+')'} onClick={()=>showRequests(true)}><Bell size={18}/>{myQueue.length>0&&<b>{myQueue.length}</b>}</button>)}
-   <button className="iconbtn" aria-label={t('Settings')} aria-current={page==='Settings'?'page':undefined} onClick={()=>navigate('Settings')}><Settings size={19}/></button>
+     if(!noticeId){setSeenLegacy(previous=>[...previous,requestId]);return;}
+     if(!data.notices?.find(notice=>notice.id===noticeId)?.readBy?.includes(actingIdentity?.id))await save({type:'readNotice',noticeId});
+    }}/>}
+   <AccountShortcuts demo={demo} onSettings={()=>navigate('Settings')} onChange={refreshWorkflow}/>
   </>}
   actions={<>
    {page==='Overview'&&!demo&&<button disabled={busy||loading} onClick={()=>{
@@ -257,16 +269,11 @@ export default function Dashboard(){
  {page==='Movements'&&<MovementRegister key={movementRoute} state={data} index={index} focus={activity} change={setActivity}
   location={location} openDevice={setDetail} openRequest={showRequest} exportCSV={download} approvalView={approvalView}/>}
  {page==='Representatives'&&<section className="panel"><div className="sectionhead"><div><h2>{t("Representatives & custody")}</h2><p>{t("Every representative belongs to a sales region")}</p></div><button disabled={!canManageReps} className="primary" onClick={()=>{setEditRep('');setKind('reps');setName('');setCode('');setPhone('');setCity('');setModal('settings')}}><Plus size={16}/> {t("Add representative")}</button></div>{canManageReps&&<RepresentativeImport state={data} busy={busy} submit={save}/>}<div className="repgrid">{data.reps.map(r=><div className="repcard" key={r.id}><div className="avatar pale">{r.name.charAt(0)}</div><h3>{r.name}</h3><p>{t(r.region)} · {r.city||t('City not recorded')}</p><p>{t("Code:")} {r.code||'Not recorded'}<br/>{t("Phone:")} {r.phone||'Not recorded'}</p><strong>{index.tracked.filter(d=>d.status==='assigned'&&d.rep===r.id).length}</strong><small>{t("devices in custody")}</small><button disabled={!canManageReps} onClick={()=>{setEditRep(r.id);setKind('reps');setName(r.name);setCode(r.code||'');setPhone(r.phone||'');setCity(r.city||'');setRegion(r.region);setModal('settings')}}>{t("Edit representative")}</button><button onClick={()=>showInventory({status:'assigned',scope:{rep:r.id}})}>{t("View assigned devices")} <ArrowUpRight size={16}/></button></div>)}{!data.reps.length&&<div className="empty"><Users size={32}/><h3>{t("Add your sales team")}</h3><p>{t("Create representatives before assigning devices.")}</p></div>}</div></section>}
- {page==='Settings'&&<>
-  <AccountSettings identity={identity} demo={demo} onChange={refreshWorkflow}/>
-  {canManageSettings&&<section className="workspace-resources">
-   <h2>{t('Workspace resources')}</h2>
-   <div className="settingsgrid">{['banks','warehouses','regions'].map(k=><section className="panel" key={k}><div className="sectionhead"><h2>{t(k)}</h2><button disabled={!canManageSettings} onClick={()=>{setEditRep('');setKind(k);setName('');setModal('settings')}}><Plus size={15}/> {t("Add")}</button></div><div className="settinglist">{data[k as 'banks'].map(n=><div key={n}><Building2 size={17}/>{t(n)}<CheckCircle2 size={15}/></div>)}</div></section>)}</div>
-  </section>}
- </>}
+ {page==='Settings'&&<AccountSettings identity={identity} demo={demo} onChange={refreshWorkflow}/>}
+ {page==='Workspace settings'&&<><div className="notice"><ShieldCheck size={18}/><span>{t(data.roleWorkflow?'Each Finance officer needs the other officer’s approval. Operations verifies the allocated serials.':'Configure one Finance Lead, one Finance Officer and two Operations accounts first.')}</span></div><div className="settingsgrid">{['banks','warehouses','regions'].map(k=><section className="panel" key={k}><div className="sectionhead"><h2>{t(k)}</h2><button disabled={!canManageSettings} onClick={()=>{setEditRep('');setKind(k);setName('');setModal('settings')}}><Plus size={15}/> {t("Add")}</button></div><div className="settinglist">{data[k as 'banks'].map(n=><div key={n}><Building2 size={17}/>{t(n)}<CheckCircle2 size={15}/></div>)}</div></section>)}</div></>}
  {page==='Reports'&&<InventoryAnalytics state={data} index={index} inventory={showInventory} activity={showActivity}/>}
  </>}
- <footer><span>{t("ARRAB TERMINAL OPERATIONS")}</span><span><ShieldCheck size={13}/> {demo?t('Isolated demo session'):t('Cloud records · Private access')} {t("· Riyadh time")}</span></footer></WorkspaceShell>
+ {page!=='Settings'&&<footer><span>{t("ARRAB TERMINAL OPERATIONS")}</span><span><ShieldCheck size={13}/> {demo?t('Isolated demo session'):t('Cloud records · Private access')} {t("· Riyadh time")}</span></footer>}</WorkspaceShell>
  {notificationIds.length>0&&<ReviewNotification requestIds={notificationIds} send={sendReviewEmail} onClose={()=>setNotificationIds([])}/>}
  {toast&&<div className="toast" role="status"><CheckCircle2 size={19}/>{translateMessage(toast)}</div>}
  {modal&&modal!=='scanAssign'&&<div className="overlay" onClick={()=>!busy&&setModal('')}><section className="modal" role="dialog" aria-modal="true" aria-label={modal==='intake'?'Receive devices':modal==='action'?'Record movement':'Add '+kind} onClick={e=>e.stopPropagation()}><div className="modalhead"><div><p className="eyebrow">{modal==='intake'?t('BANK → WAREHOUSE'):t('ARRAB OPERATIONS')}</p><h2>{modal==='intake'?t('Receive devices'):modal==='action'?t('Record movement'):t(editRep?'Edit representative':({reps:'Add representative',regions:'Add region',banks:'Add bank',warehouses:'Add warehouse'} as Record<string,string>)[kind]||'Add representative')}</h2></div><button className="iconbtn" disabled={busy} onClick={()=>setModal('')} aria-label={t("Close dialog")}><X size={21}/></button></div><form onSubmit={e=>{e.preventDefault();if(modal==='settings')save({type:'settings',kind,name,region,code,phone,city,...(editRep?{editId:editRep}:{})});else if(modal==='intake'){if(bulk&&!intakeMatched){setError('Resolve unmatched serials before approving');return;}let parsed;try{parsed=bulk?validateRows(normalizeRows(parseText(rows)),data.devices,bank):[{tid,serial,model}]}catch(err:any){setError(err.message);return};save({type:'intake',rows:parsed,...(bulk?{scans}:{}),bank,warehouse,condition:cond,note,

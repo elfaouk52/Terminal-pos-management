@@ -6,6 +6,14 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+  "Account menu": "قائمة الحساب",
+  "Change language": "تغيير اللغة",
+  "Back to workspace": "العودة إلى مساحة العمل",
+  "Latest requests": "أحدث الطلبات",
+  "Allocation to representative": "تخصيص للمندوب",
+  "Pending approval": "بانتظار الموافقة",
+  "Request": "طلب",
+
   "My account": "حسابي",
   "Page access": "صلاحيات الصفحات",
   "Allowed actions": "صلاحيات الإجراءات",

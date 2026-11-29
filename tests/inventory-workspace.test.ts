@@ -8,6 +8,8 @@ import {
   eligibleDeviceMovement,filterInventory,filterMovementRegister,inventoryGroups,inventoryIndex,movementAnalysis,movementType,stockSummary,
 } from '../src/inventory-model';
 import WorkspaceHome from '../src/workspace-home';
+import WorkspaceShell from '../src/workspace-shell';
+import {Notifications} from '../src/workflow-requests';
 import InventoryAnalytics from '../src/inventory-analytics';
 
 const at='2026-11-28T17:00:00Z';
@@ -133,4 +135,25 @@ test('the control center and reports render active stock, queue links and a scop
   assert.match(reports,/Current inventory analysis/);
   assert.match(reports,/Confirmed activity by period/);
   assert.match(reports,/<tfoot>/);
+});
+
+test('standalone settings render without the workspace sidebar, which keeps its resource entry',()=>{
+  const props={mobile:false,toggleMenu:()=>{},navigate:()=>{},queue:0,overdue:0,
+    account:null,actions:null,children:React.createElement('p',null,'Settings content')};
+  const workspace=renderToStaticMarkup(React.createElement(WorkspaceShell,{...props,page:'Workspace settings'}));
+  const settings=renderToStaticMarkup(React.createElement(WorkspaceShell,{...props,page:'Settings',onBack:()=>{}}));
+  assert.match(workspace,/workspace-navigation/);
+  assert.match(workspace,/Workspace settings/);
+  assert.doesNotMatch(settings,/workspace-navigation/);
+  assert.match(settings,/Back to workspace/);
+});
+
+test('notification count is rendered while the request dropdown is closed',()=>{
+  const html=renderToStaticMarkup(React.createElement(Notifications,{
+    state:emptyState(),identity:null,unread:3,busy:false,onOpen:async()=>{},onRead:async()=>{},
+  }));
+  assert.match(html,/aria-label="Notifications \(3\)"/);
+  assert.match(html,/aria-expanded="false"/);
+  assert.match(html,/class="header-unread">3</);
+  assert.doesNotMatch(html,/notification-popover/);
 });

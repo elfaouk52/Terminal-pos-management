@@ -2,6 +2,7 @@ import {useId, useState} from 'react';
 import {ArrowLeft, Bell, ChevronRight, ScanBarcode} from 'lucide-react';
 import {t, translateMessage, workspaceLocale} from './i18n';
 import {actions, type CustodyRequest, type Device, type Identity, type State} from './engine';
+import HeaderDropdown from './header-dropdown';
 import {addScans} from './scanner';
 import RequestPanel, {itemStatus, requestKind} from './requests';
 import {
@@ -236,29 +237,43 @@ const labels:Record<NoticeKind,string>={
   movementReview:'Movement awaiting Operations approval',
 };
 
-export function Notifications({state,identity,unread,onOpen,onRead,busy}: {
+export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRequests,seenLegacy=[]}: {
   state:State;identity:Identity|null;unread:number;onOpen:()=>Promise<void>;
   onRead:(noticeId:string,requestId:string)=>Promise<void>;busy:boolean;
+  legacyRequests?:CustodyRequest[];seenLegacy?:string[];
 }) {
-  const [open,setOpen]=useState(false);
-  return <div className="workflow-notifications">
-    <button type="button" className="iconbtn" aria-label={t('Notifications')+' ('+unread+')'} aria-expanded={open}
-      onClick={async()=>{setOpen(!open);if(!open)await onOpen();}}><Bell size={18}/>{unread>0&&<b>{unread}</b>}</button>
-    {open&&<section className="panel notification-popover">
-      <h3>{t('Notifications')}</h3>
-      {!(state.notices||[]).length&&<p>{t('No notifications')}</p>}
-      {(state.notices||[]).map(notice=>{
-        const request=state.requests?.find(item=>item.id===notice.requestId);
-        const totals=batchTotals(request?.changes.map(change=>change.after)||[]);
-        return <article key={notice.id} className={notice.readBy?.includes(identity?.id||'')?'':'unread'}>
-          <button className="textbutton" disabled={busy} onClick={async()=>{setOpen(false);await onRead(notice.id,notice.requestId);}}>{t(labels[notice.kind])}</button>
-          <small>{request&&<b dir="ltr">{requestCode(request)} · </b>}{notice.kind==='bankReceived'&&t('Bank receipt date')+' '}{date(notice.at)}</small>
-          {['bankReceived','bankReturned'].includes(notice.kind)&&
-            <small>{t('Devices')} {totals.devices} · {t('Chargers')} {totals.chargers} · {totals.groups.map(row=>t(row.bank)+' · '+row.model+' × '+row.devices).join('، ')}</small>}
-        </article>;
+  const requests=new Map((state.requests||[]).map(request=>[request.id,request]));
+  const entries=legacyRequests?legacyRequests.map(request=>({
+    id:request.id,noticeId:'',at:request.at,request,kind:undefined,unread:!seenLegacy.includes(request.id),
+  })):(state.notices||[]).map(notice=>({
+    id:notice.id,noticeId:notice.id,at:notice.at,request:requests.get(notice.requestId),kind:notice.kind,
+    unread:!notice.readBy?.includes(identity?.id),
+  }));
+  entries.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+
+  return <HeaderDropdown label={t('Notifications')+' ('+unread+')'} icon={<Bell size={19}/>} badge={unread}
+    onOpen={()=>void onOpen()}>
+    {close=><section className="notification-popover" aria-label={t('Latest requests')}>
+      <h3>{t('Latest requests')}</h3>
+      {!entries.length&&<p>{t('No notifications')}</p>}
+      {entries.map(entry=>{
+        const request=entry.request;
+        const count=request?.allocation?.count??request?.changes.length;
+        const totals=['bankReceived','bankReturned'].includes(entry.kind)?batchTotals(request?.changes.map(change=>change.after)||[]):null;
+        return <button type="button" disabled={busy||!request} key={entry.id}
+          className={'notification-row'+(entry.unread?' unread':'')}
+          onClick={()=>{close();void onRead(entry.noticeId,request.id);}}>
+          <span className="notification-row-heading">
+            <strong>{request?.allocation?t('Allocation to representative'):request?title(request):t('Request')}</strong>
+            {count!==undefined&&<span className="notification-count">{t('Devices')} <b>{count}</b></span>}
+          </span>
+          <span>{entry.kind?t(labels[entry.kind]):t('Pending approval')}</span>
+          <small>{request&&<b dir="ltr">{requestCode(request)}</b>} <time dateTime={entry.at}>{date(entry.at)}</time></small>
+          {totals&&<small>{t('Chargers')} {totals.chargers} · {totals.groups.map(row=>t(row.bank)+' · '+row.model+' × '+row.devices).join('، ')}</small>}
+        </button>;
       })}
     </section>}
-  </div>;
+  </HeaderDropdown>;
 }
 
 export function RejectedBankIntakes({requests,open}: {requests:CustodyRequest[];open:(id:string)=>void}) {

@@ -32,7 +32,7 @@ export const workspacePages = ['Overview','Terminals','Assign','Maintenance','Re
 export type WorkspacePage = typeof workspacePages[number];
 
 export function canOpenPage(identity:{allowedPages?:WorkspacePage[]}|null|undefined,page:string) {
-  if(page==='Settings')return true;
+  if(page==='Settings'||page==='Workspace settings')return true;
   const available:readonly string[]=identity?.allowedPages??workspacePages;
   return available.includes(page);
 }

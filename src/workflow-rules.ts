@@ -27,7 +27,7 @@ export type WorkflowNotice = {
 
 export function visibleNotices(state: State, identity: Identity) {
   if (!canOpenPage(identity,'Approvals')) return [];
-  return (state.notices || []).filter(notice => identity.role && notice.roles.includes(identity.role));
+  return (state.notices || []).filter(notice => identity.role==='Owner'||(identity.role&&notice.roles.includes(identity.role)));
 }
 
 export function movementAllowed(state: State, identity: Identity | null | undefined, action: string) {

@@ -184,6 +184,10 @@ test('only owner can activate configured roles and each Operations account has a
   assert.equal((await call(lead.id,{type:'approve',requestId:current(document.state).id})).status,200);
   const received=(await call(operations.id)).state.notices[0];
   assert.equal(received.kind,'bankReceived');
+  assert.equal((await call(owner.id,undefined,true)).unread,2);
+  assert.equal((await call(owner.id,{type:'readNotice',noticeId:received.id})).status,200);
+  assert.equal((await call(owner.id,undefined,true)).unread,1);
+  assert.equal((await call(operations.id,undefined,true)).unread,1);
   assert.equal((await call(lead.id,{type:'readNotice',noticeId:received.id})).status,400);
   assert.equal((await call(operations.id,{type:'readNotice',noticeId:received.id})).status,200);
   assert.equal((await call(operations.id,undefined,true)).unread,0);

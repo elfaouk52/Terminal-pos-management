@@ -282,6 +282,9 @@
 .permission-list input {width:auto;margin:0;}
 @media(max-width:700px){.settings-permissions{grid-template-columns:1fr;}}
 .serial-matched {color:#09694e;} .serial-missing {color:#9c4229;}
-.workflow-notifications .iconbtn {position:relative;}
-.workflow-notifications .iconbtn b {border-radius:1rem;background:#b12743;color:white;padding:0 .35rem;font-size:.7rem;}
 @media(max-width:780px){.operations-heading{gap:.75rem;flex-wrap:wrap;}.operations-app .topright{flex-wrap:nowrap;}.operations-app .operations-heading h1{font-size:1.5rem;}}
+
+.standalone-settings { min-height:100vh; }
+.standalone-settings main { max-width:1150px; margin-inline:auto; padding-block-end:2rem; }
+.standalone-settings .topbar { position:sticky; inset-block-start:0; }
+[dir="rtl"] .settings-back-icon { transform:rotate(180deg); }

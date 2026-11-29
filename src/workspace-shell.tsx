@@ -1,22 +1,29 @@
 import React from 'react';
-import {ArrowLeftRight, FileText, History, LayoutDashboard, Menu, Settings, ShieldCheck, TabletSmartphone, Trash2, Users, Wrench, type LucideIcon} from 'lucide-react';
+import {ArrowLeft, ArrowLeftRight, FileText, History, LayoutDashboard, Menu, Settings, ShieldCheck, TabletSmartphone, Trash2, Users, Wrench, type LucideIcon} from 'lucide-react';
 import {t} from './i18n';
 
 const navGroups:{label:string;items:{name:string;icon:LucideIcon;caption?:string}[]}[]=[
   {label:'Operations',items:[{name:'Overview',icon:LayoutDashboard},{name:'Terminals',icon:TabletSmartphone},
     {name:'Assign',icon:ArrowLeftRight},{name:'Maintenance',icon:Wrench},{name:'Representatives',icon:Users}]},
   {label:'Monitoring',items:[{name:'Approvals',icon:ShieldCheck},{name:'Movements',icon:History},{name:'Reports',icon:FileText}]},
-  {label:'ADMINISTRATION',items:[{name:'Settings',caption:'Workspace settings',icon:Settings},{name:'Trash',caption:'Trash & recovery',icon:Trash2}]},
+  {label:'ADMINISTRATION',items:[{name:'Workspace settings',icon:Settings},{name:'Trash',caption:'Trash & recovery',icon:Trash2}]},
 ];
 
 const heading: Record<string,string> = {
   Overview:'Inventory control center',Terminals:'Terminal inventory',Reports:'Inventory analysis',Maintenance:'Maintenance center',
 };
 
-export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=()=>true,queue,overdue,account,actions,children}: {
+export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=()=>true,queue,overdue,account,actions,onBack,children}: {
   page:string;mobile:boolean;toggleMenu:()=>void;navigate:(name:string)=>void;
-  canView?:(page:string)=>boolean;queue:number;overdue:number;account:React.ReactNode;actions:React.ReactNode;children:React.ReactNode;
+  canView?:(page:string)=>boolean;queue:number;overdue:number;account:React.ReactNode;actions:React.ReactNode;onBack?:()=>void;children:React.ReactNode;
 }) {
+  if(onBack)return <div className="operations-app standalone-settings">
+    <header className="topbar">
+      <button type="button" onClick={onBack}><ArrowLeft className="settings-back-icon" size={18}/>{t('Back to workspace')}</button>
+      <div className="topright">{account}</div>
+    </header>
+    <main><div className="heading operations-heading"><h1>{t('Settings')}</h1></div>{children}</main>
+  </div>;
   return <div className="app operations-app">
     {mobile&&<button className="operations-scrim" aria-label={t('Close navigation')} onClick={toggleMenu}/>}
     <aside className={mobile?'sidebar open':'sidebar'} id="workspace-navigation">
