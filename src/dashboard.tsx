@@ -24,7 +24,7 @@ import {directServiceMovement,isFinance,mayPrepareAllocation,movementAllowed,req
 import {reconcile} from './serial-reconciliation';
 import BulkImport from './bulk-import';
 import {parseText,normalizeRows,validateRows} from './import';
-import {apiFetch} from './auth';
+import {apiFetch,signOut} from './auth';
 import React,{useEffect,useMemo,useState,useRef} from 'react';
 import {ArrowLeftRight,ArrowUpRight,Building2,CheckCircle2,History,Package,Plus,Printer,RefreshCw,ShieldCheck,TabletSmartphone,Users,X} from 'lucide-react';
 import {State,Device,Condition,Event,Identity,emptyState,labels,actions,applyCommand} from './engine';
@@ -228,6 +228,7 @@ export default function Dashboard(){
     session.current.invalidate();setData({...demoState(),roleWorkflow:true});setDemo(true);setError('');setSelected([]);
    }}>{t('Explore demo')}</button>}
    {!loading&&!demo&&<button disabled={busy} onClick={refreshWorkflow}><RefreshCw size={16}/>{t('Refresh')}</button>}
+   {page==='Settings'&&!demo&&<button onClick={signOut}>{t('Sign out')}</button>}
    {canIntake&&['Overview','Terminals'].includes(page)&&<button className="primary" onClick={receive}><Plus size={17}/>{t('Receive devices')}</button>}
    {page==='Assign'&&canRequestAllocation&&!preparing&&<button className="primary" onClick={()=>setShowAllocationForm(value=>!value)}>
     <Plus size={17}/>{t('Request allocation')}</button>}

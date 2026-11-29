@@ -68,9 +68,11 @@ class Pilot:
                                   Body=encode(doc), ContentType="application/json")["ETag"]
 
     def owner(self):
-        record = self.cog.admin_get_user(UserPoolId=self.pool, Username=OWNER)
+        doc, _, _ = self.read()
+        pinned = doc.get("ownerSub")
+        record = self.cog.admin_get_user(UserPoolId=self.pool, Username=pinned or OWNER)
         a = attributes(record)
-        require(record["Enabled"] and record["UserStatus"] == "CONFIRMED" and a.get("email","").lower() == OWNER
+        require(record["Enabled"] and record["UserStatus"] == "CONFIRMED" and (a["sub"] == pinned if pinned else a.get("email","").lower() == OWNER)
                 and a.get("email_verified") == "true", "Verified, confirmed, enabled owner required")
         require(str(uuid.UUID(a["sub"])) == a["sub"], "Invalid owner subject")
         return a["sub"]
@@ -83,7 +85,7 @@ class Pilot:
                 sub = a["sub"]
                 require(str(uuid.UUID(sub)) == sub and sub not in subjects, "Invalid or duplicate subject")
                 subjects.add(sub)
-                if a.get("email","").lower() == OWNER:
+                if sub == owner:
                     matches.append(sub)
         require(matches == [owner], "Owner missing or ambiguous")
         return sorted(subjects - {owner})
@@ -92,22 +94,23 @@ class Pilot:
         require(sub != owner and self.owner() == owner, "Protected owner")
         try:
             a = attributes(self.cog.admin_get_user(UserPoolId=self.pool, Username=sub))
-            require(a["sub"] == sub and a.get("email","").lower() != OWNER, "Changed or protected account")
+            require(a["sub"] == sub and sub != owner, "Changed or protected account")
             self.cog.admin_delete_user(UserPoolId=self.pool, Username=sub)
         except self.cog.exceptions.UserNotFoundException:
             pass
 
 
 def clean(doc, owner):
-    allowed = {"revision","state","users","reviewMail","accountPreferences","accountCodeSequence","directoryOnly","maintenanceReset"}
+    allowed = {"revision","state","users","reviewMail","accountPreferences","accountCodeSequence","directoryOnly","maintenanceReset","ownerSub"}
     require(set(doc) <= allowed and type(doc["revision"]) is int, "Unrecognized document")
     state = doc["state"]
     require(set(state) <= set(LISTS) and all(isinstance(a,list) for a in state.values()), "Unrecognized inventory schema")
+    require(doc.get("ownerSub",owner) == owner, "Pinned owner mismatch")
     prefs = [p for p in doc.get("accountPreferences",[]) if p.get("sub") == owner]
     require(len(prefs) <= 1, "Ambiguous owner preferences")
     lang = prefs[0].get("language","en") if prefs else "en"
     require(lang in ("en","ar"), "Unrecognized owner language")
-    return {"revision":doc["revision"]+1,"state":{k:[] for k in LISTS},"users":[],"reviewMail":[],
+    return {**({"ownerSub":owner} if "ownerSub" in doc else {}),"revision":doc["revision"]+1,"state":{k:[] for k in LISTS},"users":[],"reviewMail":[],
             "accountPreferences":[{"sub":owner,"code":"TA001","language":lang}],
             "accountCodeSequence":1,"directoryOnly":True}
 
@@ -166,7 +169,7 @@ def main():
             print(apply(aws,json.load(f)))
         return
     plan = preview(aws,*aws.read())
-    print(json.dumps({"owner":OWNER,"inventory":plan["counts"],"profiles":plan["profiles"],
+    print(json.dumps({"owner":plan["owner"],"inventory":plan["counts"],"profiles":plan["profiles"],
                       "accountsToDelete":len(plan["subjects"]),"inventoryVersion":plan["version"]},indent=2))
     if args.plan:
         fd = os.open(args.plan,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)

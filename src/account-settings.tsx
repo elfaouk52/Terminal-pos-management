@@ -1,6 +1,7 @@
 import React,{useEffect,useState,useRef} from 'react';
 import {t} from './i18n';
 import {ChangePasswordButton} from './login';
+import OwnerEmail from './owner-email';
 import {apiFetch} from './auth';
 import type {Identity} from './engine';
 import {
@@ -19,7 +20,7 @@ const actionGroups:{label:string;keys:Permission[]}[]=[
 const actionLabels={...permissionLabels,review:'Review and decide requests',representatives:'Manage representatives'};
 
 export default function AccountSettings({identity,demo,onChange}:{
- identity:(Identity&{isOwner?:boolean})|null;demo:boolean;onChange:()=>Promise<void>;
+ identity:(Identity&{isOwner?:boolean;email?:string})|null;demo:boolean;onChange:()=>Promise<void>;
 }){
  const [users,setUsers]=useState<Profile[]>([]),[revision,setRevision]=useState(0);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');
@@ -56,8 +57,13 @@ export default function AccountSettings({identity,demo,onChange}:{
 
  return <div className="workspace-settings">
   <section className="panel settings-section">
-   <div className="sectionhead"><h2>{t('My account')}</h2>{identity&&!demo&&<strong>{identity.name}</strong>}</div>
-   <div className="settings-content settings-account-actions">{!demo&&<ChangePasswordButton/>}</div>
+   <div className="sectionhead"><h2>{t('My account')}</h2></div>
+   {identity&&!demo&&<dl className="account-details">
+    <div><dt>{t('Name')}</dt><dd><bdi>{identity.name}</bdi></dd></div>
+    <div><dt>{t('Email')}</dt><dd><bdi>{identity.email}</bdi></dd></div>
+    <div><dt>{t('Account code')}</dt><dd><bdi>{identity.code}</bdi></dd></div>
+   </dl>}
+   <div className="settings-content settings-account-actions">{owner&&<OwnerEmail onVerified={async()=>{await sync();await onChange()}}/>}{!demo&&<ChangePasswordButton/>}</div>
   </section>
 
   {owner&&<section className="panel settings-section">
