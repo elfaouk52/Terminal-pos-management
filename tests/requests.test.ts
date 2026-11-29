@@ -81,8 +81,8 @@ test('API identity comes from JWT; optimistic write allows only one simultaneous
  assert.deepEqual(rs.map(x=>x.statusCode).sort(),[200,409]);const final=(await store.read()).document;assert.equal(final.state.devices.length,1);assert.equal(final.state.events.filter((e:any)=>e.phase==='approved').length,1);
 });
 test('API failed storage write confirms neither approval nor inventory update',async()=>{
- const p=run(emptyState(),intake);const store={read:async()=>({document:{revision:1,state:p,users:[{sub:'om',role:'Operations1'}]},etag:'one'}),write:async()=>{throw Error('offline')}};
- const r=await handleState(event('om','OperationsManagers',1,{type:'approve',requestId:p.requests![0].id}),store);
+ const p=run(emptyState(),intake);const store={read:async()=>({document:{revision:1,state:p,users:[{sub:'reviewer',role:'FinanceLead'}]},etag:'one'}),write:async()=>{throw Error('offline')}};
+ const r=await handleState(event('reviewer','FinanceLead',1,{type:'approve',requestId:p.requests![0].id}),store);
  assert.equal(r.statusCode,503);assert.equal(p.devices.length,0);assert.equal(p.requests![0].status,'pending');
 });
 

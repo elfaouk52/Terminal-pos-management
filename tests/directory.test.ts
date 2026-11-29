@@ -20,7 +20,7 @@ test('owner invitation binds unique subject code and immediate directory permiss
  const user=a.users[0];const b=await f.call(user.sub,undefined,'');assert.equal(b.identity.role,'FinanceLead');assert.equal(b.identity.code,user.code);assert.equal(b.users,undefined);
  assert.equal((await f.call('owner-sub',add)).status,400);
  const d=await f.call('owner-sub',{...add,type:'editUser',role:'FinanceOfficer'});assert.equal(d.users[0].code,user.code);
- assert.equal((await f.call(user.sub,{type:'settings'},'Admins')).status,403);
+ assert.match((await f.call(user.sub,{type:'settings',kind:'warehouses',name:'Unauthorized'},'Admins')).error,/authorized account/);
 });
 test('owner email claim, groups and unverified owner attribute cannot grant access to administration',async()=>{
  const f=fixture();assert.equal((await f.call('spoofed',add)).status,403);f.accounts.get(ownerEmail)!.verified=false;assert.equal((await f.call('owner-sub',add)).status,403);
@@ -118,4 +118,54 @@ test('page access and allowed actions are saved independently for each staff acc
  assert.equal(edited.status,200);
  assert.deepEqual((await f.call(user.sub)).identity.allowedPages,[]);
  assert.equal((await f.call('owner-sub')).identity.allowedPages,undefined);
+});
+
+test('owner can replace or remove staff while preserving actor codes and revoking existing sessions',async()=>{
+ const f=fixture();
+ const original=(await f.call('owner-sub',add)).users[0];
+ const doc=f.document();
+ doc.state.requests=[{status:'pending',allocation:{stage:'preparing',preparedBy:original.sub,history:[]}}];
+ f.seed(doc);
+ const replace={...add,type:'editUser',sub:original.sub,email:'replacement@example.com'};
+ assert.equal((await f.call(original.sub,replace)).status,403);
+ const result=await f.call('owner-sub',replace);
+ assert.equal(result.status,200);
+ assert.equal(result.state.requests[0].allocation.stage,'requested');
+ assert.equal(result.state.requests[0].allocation.preparedBy,undefined);
+ const [replacement]=result.users;
+ assert.notEqual(replacement.code,original.code);
+ assert.equal(replacement.role,original.role);
+ assert.equal((await f.call(original.sub)).status,403);
+ const remove={type:'removeUser',sub:replacement.sub};
+ assert.equal((await f.call(replacement.sub,remove)).status,403);
+ assert.equal((await f.call('owner-sub',{...remove,sub:'owner-sub'})).status,403);
+ assert.equal((await f.call('owner-sub',remove)).users.length,0);
+ assert.equal((await f.call(replacement.sub)).status,403);
+ assert.equal((await f.call('owner-sub',add)).users[0].code,original.code);
+});
+
+test('only the verified owner may request an email change and the confirmed identity survives address reuse',async()=>{
+ const f=fixture();
+ const staff=(await f.call('owner-sub',add)).users[0];
+ const initial=(await f.call('owner-sub')).identity;
+ const account=f.accounts.get(ownerEmail)!;
+ const calls:string[][]=[];
+ f.provider.lookup=async key=>f.accounts.get(key)||[...f.accounts.values()].find(a=>a.sub===key)||null;
+ f.provider.requestEmailCode=async(sub,email)=>{
+  assert.equal(f.document().ownerSub,initial.id);
+  calls.push([sub,email]);
+ };
+ const email='new-owner@example.com',command={type:'requestOwnerEmailCode',email};
+ assert.equal((await f.call(staff.sub,command)).status,403);
+ assert.equal((await f.call('owner-sub',{...command,email:staff.email})).status,400);
+ assert.equal(calls.length,0);
+ assert.equal((await f.call('owner-sub',command)).identity.email,ownerEmail);
+ assert.deepEqual(calls,[[initial.id,email]]);
+ // Cognito changes the address after the user verifies the code.
+ f.accounts.delete(ownerEmail);account.email=email;f.accounts.set(email,account);
+ f.accounts.set(ownerEmail,{...account,sub:'someone-else',email:ownerEmail});
+ const verified=(await f.call('owner-sub')).identity;
+ assert.deepEqual(verified,{...initial,email});
+ assert.equal((await f.call('someone-else')).status,403);
+ assert.equal((await f.call('owner-sub',{...add,email,role:'Operations1'})).status,403);
 });

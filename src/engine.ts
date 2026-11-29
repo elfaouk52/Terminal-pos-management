@@ -1,5 +1,5 @@
-import {isFinance, isBankReceipt, isBankReturn, matchAllocationScans, mayDecideMovement,
- mayCheckAllocation, mayPrepareAllocation, mayReviewAllocation, movementAllowed, movementReviewer, serialKey, visibleNotices,
+import {isFinance, isBankReceipt, isBankRequest, isBankReturn, matchAllocationScans, mayDecideMovement,
+ directServiceMovement, mayCheckAllocation, mayPrepareAllocation, mayReviewAllocation, movementAllowed, movementReviewer, serialKey, visibleNotices,
  type NoticeKind, type WorkflowNotice} from './workflow-rules';
 import {validateRepresentative} from './representative-import-data';
 export type Condition={charger:boolean;screen:string;damage:string};
@@ -41,6 +41,13 @@ function beginService(now:string,dueDate:unknown,note:string):ServiceRecord{
  must(!Number.isNaN(date.valueOf())&&date.toISOString().slice(0,10)===dueDate,'Enter a valid expected return date');
  return {status:'open',sentAt:now,dueDate,note};
 }
+export function serviceOrigin(state:State,device:Device):Pick<Device,'rep'|'warehouse'> {
+ if(!state.roleWorkflow||device.rep||device.warehouse)return {rep:device.rep,warehouse:device.warehouse};
+ const dispatch=state.events.find(event=>event.device===device.id&&event.after.status==='maintenance'&&
+  event.before&&event.before.status!=='maintenance'&&confirmedMovement(event));
+ return {rep:dispatch?.before?.rep||'',warehouse:dispatch?.before?.warehouse||''};
+}
+
 function execute(source:State,c:any,actor:string):State{
  const s=structuredClone(source),now=new Date().toISOString(),batch=crypto.randomUUID();
  const log=(action:string,before:Device|null,after:Device,note:string)=>s.events.unshift({id:crypto.randomUUID(),batch,at:now,actor,action,device:after.id,tid:after.tid,note,before:before?structuredClone(before):null,after:structuredClone(after)});
@@ -90,14 +97,18 @@ function execute(source:State,c:any,actor:string):State{
   if(!['archive','restore'].includes(c.action))must(d.status!=='terminated','Terminated devices cannot be moved');
   if(c.action==='assign'){must(d.status==='warehouse','Return the device to the warehouse before assigning it to a representative');must(s.reps.some(r=>r.id===c.rep),'Select representative');must(c.rep!==d.rep,'Device is already with this representative');d.rep=c.rep;d.warehouse='';d.status='assigned';}
   if(c.action==='warehouse'){must(d.status==='assigned','Only assigned devices can be returned; use Receive from maintenance for repairs');must(s.warehouses.includes(c.warehouse),'Select warehouse');d.status='warehouse';d.rep='';d.warehouse=c.warehouse;}
-  if(c.action==='maintenance'){must(['warehouse','assigned'].includes(d.status),'Device is already under maintenance');d.status='maintenance';d.rep='';d.warehouse='';d.service=beginService(now,c.dueDate,note);}
+  if(c.action==='maintenance'){must(['warehouse','assigned'].includes(d.status),'Device is already under maintenance');d.status='maintenance';if(!s.roleWorkflow){d.rep='';d.warehouse='';}d.service=beginService(now,c.dueDate,note);}
   if(c.action==='repairFailed'){
    must(d.status==='maintenance','Device must be under maintenance');
    d.service={...d.service,status:'unrepaired',note};
   }
   if(c.action==='repair'){
-   must(d.status==='maintenance','Device must be under maintenance');must(s.warehouses.includes(c.warehouse),'Select warehouse');
-   d.status='warehouse';d.warehouse=c.warehouse;d.rep='';d.service={...d.service,status:'repaired',resolvedAt:now,note};
+   must(d.status==='maintenance','Device must be under maintenance');
+   const origin=serviceOrigin(s,d);
+   const rep=s.roleWorkflow?origin.rep:'';
+   const warehouse=rep?'':(s.roleWorkflow&&origin.warehouse||c.warehouse);
+   must(rep||s.warehouses.includes(warehouse),'Select warehouse');
+   d.status=rep?'assigned':'warehouse';d.warehouse=warehouse;d.rep=rep;d.service={...d.service,status:'repaired',resolvedAt:now,note};
   }
   if(c.dueDate && (c.action==='inspect'||c.action==='repairFailed')){
    must(d.status==='maintenance','Follow-up dates are available for maintenance devices only');
@@ -230,7 +241,7 @@ function decideMovement(s:State,c:any,identity:Manager) {
  r.status=statuses.has('pending')?'pending':statuses.size===1?status:'mixed';
  if(selected.length===r.changes.length)r.decision=decision;
  audit(s,{...r,changes:selected},status,identity,reason||(status==='approved'?'Approved':'Rejected'));
- if(r.flow==='bank'&&status==='approved')notice(s,r,isBankReceipt(r)?'bankReceived':'bankReturned',['OperationsManagers']);
+ if((r.flow==='bank'||s.roleWorkflow&&isBankRequest(r))&&status==='approved')notice(s,r,isBankReceipt(r)?'bankReceived':'bankReturned',['OperationsManagers']);
  return s;
 }
 
@@ -279,10 +290,9 @@ function allocationCommand(s:State,c:any,identity:Manager) {
   reserveChanges(s,changes,r.id);
   a.commands=commands;a.preparedBy=identity.id;r.changes=changes;
   must(!a.bank || changes.every(ch=>ch.after.bank===a.bank),'Scan devices from the requested bank');
-  a.reviewRole=identity.role==='FinanceLead'?'FinanceOfficer':'FinanceLead';
-  step('financeCheck');
-  audit(s,r,'requested',identity,reason||'Awaiting second Finance approval');
-  notice(s,r,'allocationReview',[a.reviewRole]);
+  step('operations');
+  audit(s,r,'requested',identity,reason||'Allocation ready for Operations review');
+  notice(s,r,'allocationReady',['OperationsManagers']);
   return s;
  }
  if(c.type==='checkAllocation'||c.type==='declinePreparedAllocation'){
@@ -311,10 +321,19 @@ function allocationCommand(s:State,c:any,identity:Manager) {
  for(const items of [c.scans,c.excluded]){
   must(Array.isArray(items)&&items.length<=200&&items.every(value=>typeof value==='string'&&value.trim()&&value.length<=150),'Invalid allocation scans');
  }
- const {verified,unexpected,invalidExclusions,missing}=matchAllocationScans(r,c.scans,c.excluded);
- must(verified.length&&!unexpected.length&&!invalidExclusions.length&&!missing.length,'Resolve unmatched serials before approving');
- must(!a.bank || (!c.excluded.length && new Set(c.scans.map(serialKey)).size===c.scans.length),'Resolve unmatched serials before approving');
- if(c.excluded.length)must(reason,'Enter a reason for excluding serials');
+ const match=matchAllocationScans(r,c.scans,c.excluded);
+ let verified=match.verified;
+ let approvalReason=reason||'Approved';
+ if(c.skipVerification===true){
+  must(reason && !c.excluded.length,'Enter a reason to approve without serial verification');
+  verified=r.changes;
+  approvalReason='Approved without serial verification · '+reason;
+ }else{
+  must(verified.length&&!match.unexpected.length&&!match.invalidExclusions.length&&!match.missing.length,'Resolve unmatched serials before approving');
+  must(!a.bank || (!c.excluded.length && new Set(c.scans.map(serialKey)).size===c.scans.length),'Resolve unmatched serials before approving');
+  if(c.excluded.length)must(reason,'Enter a reason for excluding serials');
+ }
+ decision.reason=approvalReason;
  applySelected(s,r,a.commands!,verified,identity,decision.at);
  const verifiedIds=new Set(verified.map(ch=>ch.after.id));
  for(const ch of r.changes){
@@ -324,7 +343,7 @@ function allocationCommand(s:State,c:any,identity:Manager) {
  const rejected=r.changes.filter(ch=>ch.status==='rejected');
  r.status=rejected.length?'mixed':'approved';
  r.decision=decision;step('completed');
- audit(s,{...r,changes:verified},'approved',identity,reason||'Approved');
+ audit(s,{...r,changes:verified},'approved',identity,approvalReason);
  if(rejected.length)audit(s,{...r,changes:rejected},'rejected',identity,reason);
  notice(s,r,'allocationApproved',['FinanceLead','FinanceOfficer']);
  return s;
@@ -390,6 +409,15 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
  const changes=propose(s,[command],identity);
  reserveChanges(s,changes);
  const request:CustodyRequest={...identifyRequest(s,identity),command:structuredClone(command),changes};
+ if(command.type==='action'&&directServiceMovement(s,identity,command.action)){
+  const decision=decisionBy(identity,'Recorded directly by Operations');
+  applySelected(s,request,[command],changes,identity,decision.at);
+  request.status='approved';request.flow='movement';request.decision=decision;
+  for(const change of changes){change.status='approved';change.decision=decision;}
+  s.requests.unshift(request);
+  audit(s,request,'approved',identity,decision.reason);
+  return s;
+ }
  if(s.roleWorkflow){
   request.flow=isBankReceipt(request)||isBankReturn(request)?'bank':'movement';
   if(isBankReturn(request))must(new Set(changes.map(ch=>ch.after.bank)).size===1,'Select devices from the same bank');
@@ -399,4 +427,12 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
  s.requests.unshift(request);
  audit(s,request,'requested',identity,str(command.note||'',1500));
  return s;
+}
+
+// Legacy rows with no phase are recorded movements. An explicit pending approval,
+// proposal, rejection or representative-profile audit is not a confirmed movement.
+export function confirmedMovement(event: Event) {
+  return event.phase === 'approved' ||
+    (!event.phase && !event.repAfter && !event.relatedEvent && event.approval?.status !== 'pending' &&
+      !/^(requested|rejected):/i.test(event.action));
 }
