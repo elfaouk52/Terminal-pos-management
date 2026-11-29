@@ -8,10 +8,12 @@ export type DirectoryProvider = {
   lookup(email:string):Promise<Account|null>;
   create(email:string):Promise<Account>;
   invite(email:string):Promise<void>;
+  requestEmailCode?(sub:string,email:string):Promise<void>;
 };
-export async function ownerSubject(provider:DirectoryProvider) {
-  const account = await provider.lookup(ownerEmail);
-  return account?.email.toLowerCase() === ownerEmail && account.verified ? account.sub : null;
+export async function verifiedOwner(provider:DirectoryProvider,pinnedSub?:string) {
+  const account = await provider.lookup(pinnedSub||ownerEmail);
+  if(!account?.verified)return null;
+  return (pinnedSub ? account.sub===pinnedSub : account.email.toLowerCase()===ownerEmail) ? account : null;
 }
 export async function userChange(users:Profile[], command:any, provider:DirectoryProvider) {
   const name = typeof command.name==='string' ? command.name.trim() : '';

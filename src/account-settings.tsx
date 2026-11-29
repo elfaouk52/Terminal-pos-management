@@ -1,6 +1,7 @@
 import React,{useEffect,useState,useRef} from 'react';
 import {t} from './i18n';
 import {ChangePasswordButton} from './login';
+import OwnerEmail from './owner-email';
 import {apiFetch} from './auth';
 import type {Identity} from './engine';
 import {
@@ -62,7 +63,7 @@ export default function AccountSettings({identity,demo,onChange}:{
     <div><dt>{t('Email')}</dt><dd><bdi>{identity.email}</bdi></dd></div>
     <div><dt>{t('Account code')}</dt><dd><bdi>{identity.code}</bdi></dd></div>
    </dl>}
-   <div className="settings-content settings-account-actions">{!demo&&<ChangePasswordButton/>}</div>
+   <div className="settings-content settings-account-actions">{owner&&<OwnerEmail onVerified={async()=>{await sync();await onChange()}}/>}{!demo&&<ChangePasswordButton/>}</div>
   </section>
 
   {owner&&<section className="panel settings-section">
