@@ -75,9 +75,9 @@ export function scanSummary(devices:Device[],rows:Row[]){
  return {knownCount:rows.length-unknown.length,unknown};
 }
 
-export default function Scanner({mode,state,busy,submit,allocation,allowedActions}:{
+export default function Scanner({mode,state,busy,submit,allocation,allowedActions,handoverForm}:{
  mode:Mode;state:State;busy:boolean;submit:(command:any)=>unknown;allocation?:CustodyRequest;
- allowedActions?:string[];
+ allowedActions?:string[];handoverForm?:(count:number)=>React.ReactNode;
 }){
  const draft=allocation?.allocation;
  const [rows,setRows]=useState<Row[]>(()=>draft?.stage==='revision'?allocation.changes.map(change=>({
@@ -126,7 +126,8 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  {draft&&<p><strong>{t('Representative')}</strong> {state.reps.find(rep=>rep.id===draft.rep)?.name} · {t('Requested quantity')} {draft.count}</p>}
  {error&&<div className="scanner-alert" ref={alert} role="alert" tabIndex={-1}><strong>{t('Movement could not be submitted')}</strong><div>{translateMessage(error.message)}</div></div>}
  <fieldset disabled={busy}><legend>{t('Scan devices')}</legend>
- {!review?<><label htmlFor={entryId}>{t('Serial numbers')}</label>
+ {!draft&&(mode==='assign'||hasExisting)&&<label>{t('Action for all scanned devices')}<select value={action} onChange={e=>setAction(e.target.value)}><option value="" disabled>{t('Select…')}</option>{handoverForm&&<option value="handover">{t('Hand over to representative')}</option>}{actionOptions.map(a=><option key={a} value={a}>{t(actions[a])}</option>)}</select></label>}
+ {action==='handover'&&handoverForm?handoverForm(rows.length||1):!review?<><label htmlFor={entryId}>{t('Serial numbers')}</label>
  <div className="scan-tags">
  {rows.map(row=><button type="button" key={row.serial} aria-label={t('Remove')+' '+row.serial} onClick={()=>setRows(rows.filter(r=>r.serial!==row.serial))}>{row.serial} ×</button>)}
  <input id={entryId} ref={field} value={input} placeholder={t('Scan or type a serial, then Enter')} onChange={e=>setInput(e.target.value)} onPaste={e=>e.preventDefault()} onKeyDown={e=>{if(e.key==='Enter'||e.key==='Tab'&&input.trim()){e.preventDefault();capture(input)}}}/></div>
@@ -149,7 +150,7 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  <label><input type="checkbox" checked={c.charger} onChange={e=>update(row.serial,{condition:{...c,charger:e.target.checked}})}/> {t('Charger included')}</label>
  <label>{t('Damage')}<input value={c.damage} maxLength={1000} onChange={e=>update(row.serial,{condition:{...c,damage:e.target.value}})}/></label>
  </fieldset>})}
- {!draft&&(mode==='assign'||hasExisting)&&<label>{t('Action for all scanned devices')}<select value={action} onChange={e=>setAction(e.target.value)}><option value="" disabled>{t('Select…')}</option>{actionOptions.map(a=><option key={a} value={a}>{t(actions[a])}</option>)}</select></label>}
+
  {(mode==='intake'||action==='warehouse'||action==='repair')&&<label>{t('Receiving warehouse')}<select value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{state.warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}</select></label>}
  {action==='maintenance'&&<label>{t('Expected service return')}<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
  <label>{t('Receipt / handover reference')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>

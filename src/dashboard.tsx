@@ -198,7 +198,7 @@ export default function Dashboard(){
    }}>{t('Explore demo')}</button>}
    {!loading&&!demo&&<button disabled={busy} onClick={refreshWorkflow}><RefreshCw size={16}/>{t('Refresh')}</button>}
    {canIntake&&['Overview','Terminals'].includes(page)&&<button className="primary" onClick={receive}><Plus size={17}/>{t('Receive devices')}</button>}
-   {page==='Assign'&&!preparing&&scanActions.length>0&&<button className="primary" onClick={()=>{setError('');setModal('scanAssign')}}>
+   {page==='Assign'&&!preparing&&(scanActions.length>0||canRequestAllocation)&&<button className="primary" onClick={()=>{setError('');setModal('scanAssign')}}>
     <Plus size={17}/>{t(data.roleWorkflow?'Scan movement':'Assign devices')}</button>}
   </>}>
  {demo?<div className="notice demo"><b>{t("Demo workspace")}</b><select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>setDemoRole(e.target.value as any)}>{Object.entries(staffTitles).map(([value,title])=><option key={value} value={value}>{t(title)}</option>)}</select><span>{t("Sample records only. Changes here are not saved to your company inventory.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);refresh();setSelected([]);setDetail(null)}}>{t("Return to live workspace")}</button></div>:null}
@@ -228,7 +228,7 @@ export default function Dashboard(){
   canMove={!busy&&movementOptions(matchingSelection).some(([key])=>!preferredAction||key===preferredAction)&&!matchingSelection.some(id=>index.pendingByDevice.has(id))}
   openAction={()=>openAction(matchingSelection,selectedAction)} openDevice={setDetail} openRequest={showRequest} location={location} download={download}/>}
  {page==='Maintenance'&&<Maintenance state={data} canEdit={canMaintain} busy={busy} submit={save} viewDevice={setDetail}/>}
- {modal==='scanAssign'&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label={t("Assign devices")}><div className="modalhead"><h2>{t("Assign devices")}</h2><button disabled={busy} onClick={()=>setModal('')}>{t("Close")}</button></div>{error&&<p role="alert">{translateMessage(error)}</p>}<Scanner mode="assign" state={data} busy={busy} submit={saveForScanner} allowedActions={scanActions}/></section></div>}
+ {modal==='scanAssign'&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label={t("Assign devices")}><div className="modalhead"><h2>{t("Assign devices")}</h2><button disabled={busy} onClick={()=>setModal('')}>{t("Close")}</button></div>{error&&<p role="alert">{translateMessage(error)}</p>}<Scanner mode="assign" state={data} busy={busy} submit={saveForScanner} allowedActions={scanActions} handoverForm={canRequestAllocation?(count)=><NewAllocation state={data} busy={busy} save={save} initialCount={count}/>:undefined}/></section></div>}
  {page==='Assign'&&!data.roleWorkflow&&<div className="notice"><Package size={18}/><span>{t("Select devices in the table or use Assign devices to scan serials and assign from a warehouse, return custody to a warehouse, or send to / receive from maintenance. A device with a representative must return to a warehouse before assignment to another representative. Confirmed custody changes only after approval by a different finance or operations manager. Pending requests reserve the devices.")}</span></div>}
  {page==='Approvals'&&<section className="panel">
   {!openRequest&&<div className="sectionhead"><div><h2>{t('Manager approvals')}</h2>

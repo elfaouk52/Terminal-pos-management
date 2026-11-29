@@ -43,10 +43,10 @@ function Totals({devices}: {devices: Device[]}) {
 
 type Save = (command: any) => Promise<boolean>;
 
-export function NewAllocation({state, busy, save}: {state: State;busy:boolean;save:Save}) {
+export function NewAllocation({state, busy, save,initialCount=1}: {state: State;busy:boolean;save:Save;initialCount?:number}) {
   const [rep,setRep]=useState('');
   const [bank,setBank]=useState('');
-  const [count,setCount]=useState('1');
+  const [count,setCount]=useState(String(initialCount));
   const [note,setNote]=useState('');
   return <form onSubmit={async event=>{
     event.preventDefault();
