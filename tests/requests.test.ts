@@ -69,19 +69,19 @@ test('new representative cannot bypass code uniqueness with an existing id',()=>
  const s=stock();assert.throws(()=>run(s,{type:'settings',kind:'reps',id:s.reps[0].id,name:'New',code:'1',phone:'0500000002',region:'Central',city:'Riyadh'}),/code already/);
 });
 const event=(sub:string,group:string,revision:number,command:any)=>({requestContext:{http:{method:'POST'},authorizer:{jwt:{claims:{sub,username:sub,token_use:'access','cognito:groups':group}}}},body:JSON.stringify({revision,command})});
-function memory(){let doc=initialDocument(),etag='0';return {read:async()=>({document:structuredClone(doc),etag}),write:async(next:any,expected?:string)=>{if(expected!==etag)throw {$metadata:{httpStatusCode:412}};doc=next;etag=String(next.revision)}};}
+function memory(){let doc={revision:0,state:{...emptyState(),roleWorkflow:true},users:[{sub:'dm',role:'FinanceOfficer'},{sub:'om',role:'FinanceLead'}]},etag='0';return {read:async()=>({document:structuredClone(doc),etag}),write:async(next:any,expected?:string)=>{if(expected!==etag)throw {$metadata:{httpStatusCode:412}};doc=next;etag=String(next.revision)}};}
 test('API identity comes from JWT; optimistic write allows only one simultaneous decision',async()=>{
  const store=memory();assert.equal((await handleState(event('dm','DeviceManagers',0,{...intake,identity:om,actor:'forged'}),store)).statusCode,200);
  const doc=(await store.read()).document;assert.equal(doc.state.devices.length,0);assert.equal(doc.state.requests[0].actorId,'dm');const command={type:'approve',requestId:doc.state.requests[0].id};
  assert.equal((await handleState(event('dm','OperationsManagers',1,command),store)).statusCode,400);
- assert.equal((await handleState(event('admin','Admins',1,command),store)).statusCode,400);
+ assert.equal((await handleState(event('admin','Admins',1,command),store)).statusCode,403);
  assert.equal((await handleState(event('viewer','Viewers',1,command),store)).statusCode,403);
  assert.equal((await handleState(event('dual','DeviceManagers,OperationsManagers',1,command),store)).statusCode,403);
- const rs=await Promise.all([handleState(event('om','OperationsManagers',1,command),store),handleState(event('om2','OperationsManagers',1,command),store)]);
+ const rs=await Promise.all([handleState(event('om','OperationsManagers',1,command),store),handleState(event('om','OperationsManagers',1,command),store)]);
  assert.deepEqual(rs.map(x=>x.statusCode).sort(),[200,409]);const final=(await store.read()).document;assert.equal(final.state.devices.length,1);assert.equal(final.state.events.filter((e:any)=>e.phase==='approved').length,1);
 });
 test('API failed storage write confirms neither approval nor inventory update',async()=>{
- const p=run(emptyState(),intake);const store={read:async()=>({document:{revision:1,state:p},etag:'one'}),write:async()=>{throw Error('offline')}};
+ const p=run(emptyState(),intake);const store={read:async()=>({document:{revision:1,state:p,users:[{sub:'om',role:'Operations1'}]},etag:'one'}),write:async()=>{throw Error('offline')}};
  const r=await handleState(event('om','OperationsManagers',1,{type:'approve',requestId:p.requests![0].id}),store);
  assert.equal(r.statusCode,503);assert.equal(p.devices.length,0);assert.equal(p.requests![0].status,'pending');
 });

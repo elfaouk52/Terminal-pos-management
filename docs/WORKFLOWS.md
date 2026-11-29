@@ -10,7 +10,7 @@ The verified main administrator configures one Finance Lead, one Finance Officer
 and two Operations users in **Users & roles**. Choose **Activate new roles** after
 deciding any assignments still pending under the old rules. Existing accounts and
 records remain in the workspace. Former Device Manager and Finance Manager
-accounts have read-only access until the administrator assigns an active role.
+accounts cannot access inventory until the administrator assigns an active role.
 
 ## Bank batches
 

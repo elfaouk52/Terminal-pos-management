@@ -177,7 +177,7 @@ test('only owner can activate configured roles and each Operations account has a
   }
   assert.equal((await call(lead.id,{type:'activateRoleWorkflow'})).status,403);
   assert.equal((await call(owner.id,{type:'activateRoleWorkflow'})).status,200);
-  assert.equal((await call(legacy.id)).identity.role,null);
+  assert.equal((await call(legacy.id)).status,403);
   assert.equal((await call(officer.id,intake)).status,200);
   assert.equal((await call(operations.id)).state.notices.length,0);
   assert.equal((await call(lead.id,undefined,true)).unread,1);

@@ -19,3 +19,24 @@ export function commandPermission(c:any):Permission|undefined {
 export function permitted(identity:{permissions?:Permission[]}|null|undefined,key:Permission){
   return !identity?.permissions || identity.permissions.includes(key);
 }
+
+export const staffTitles = {
+  FinanceLead:'Finance officer 1', FinanceOfficer:'Finance officer 2',
+  Operations1:'Operations officer 1', Operations2:'Operations officer 2',
+} as const;
+export type StaffRole = keyof typeof staffTitles;
+export const isStaffRole = (role:unknown):role is StaffRole =>
+  typeof role==='string' && Object.hasOwn(staffTitles,role);
+
+export const workspacePages = ['Overview','Terminals','Assign','Maintenance','Representatives','Approvals','Movements','Reports','Trash'] as const;
+export type WorkspacePage = typeof workspacePages[number];
+
+export function canOpenPage(identity:{allowedPages?:WorkspacePage[]}|null|undefined,page:string) {
+  if(page==='Settings')return true;
+  const available:readonly string[]=identity?.allowedPages??workspacePages;
+  return available.includes(page);
+}
+
+export function canProcessRequest(identity:{allowedPages?:WorkspacePage[];permissions?:Permission[]}|null|undefined,action:'prepare'|'review'){
+  return canOpenPage(identity,'Approvals') && (action==='review'||canOpenPage(identity,'Assign')) && permitted(identity,action);
+}

@@ -32,8 +32,8 @@ Each representative must have:
 
 ## Roles and Approvals
 - The designated verified main administrator manages access. Once the new roles are
-  active, configure one Finance Lead, one Finance Officer and two accounts sharing
-  the Operations role. See docs/WORKFLOWS.md for activation and legacy accounts.
+  active, configure one Finance Lead, one Finance Officer and two numbered
+  Operations accounts sharing one review queue. See docs/WORKFLOWS.md for activation and legacy accounts.
 - Either Finance officer submits bank batches for the other. Operations requests an allocation.
   A different Finance officer approves preparation before an Operations user verifies
   serials before custody changes.
