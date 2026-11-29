@@ -60,10 +60,29 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
    await store.write(next,current.etag);
    return result(200,{...view(next),message:'The new roles are active.'});
  }
- if(['addUser','editUser','inviteUser'].includes(command?.type)){
+ if(['addUser','editUser','removeUser','inviteUser'].includes(command?.type)){
    if(!isOwner||!provider)return result(403,{error:'Only the owner can manage users.'});
+   const target=users.find(user=>user.sub===command.sub);
+   if(command.sub===ownerSub)return result(403,{error:'Only staff accounts can be changed.'});
+   // Return an unfinished scan to the Finance queue if its preparer loses the role.
+   function releasePreparation(sub:string){
+     for(const request of doc.state.requests||[]){
+       const a=request.allocation;
+       if(request.status!=='pending'||a?.stage!=='preparing'||a.preparedBy!==sub)continue;
+       delete a.preparedBy;
+       a.stage='requested';
+       a.history.push({stage:'requested',actor:identity.name,actorId:identity.id,actorCode:identity.code,
+         role:identity.role,at:new Date().toISOString(),reason:'Staff account changed'});
+     }
+   }
+   if(command.type==='removeUser'){
+     if(!target)return result(404,{error:'Account not found.'});
+     releasePreparation(target.sub);
+     const next={...doc,...directory.snapshot(),revision:doc.revision+1,users:users.filter(u=>u.sub!==target.sub)};
+     await store.write(next,current.etag);
+     return result(200,{...view(next),message:'User removed from workspace.'});
+   }
    if(command.type==='inviteUser'){
-     const target=users.find(u=>u.sub===command.sub);
      if(!target||!isStaffRole(target.role))return result(404,{error:'Account not found.'});
      const account=await provider.lookup(target.email);
      if(account?.sub!==target.sub||account.status!=='FORCE_CHANGE_PASSWORD')return result(400,{error:'Only pending accounts can receive another invitation.'});
@@ -76,7 +95,10 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
    }
    let change;try{change=await userChange(directory.profiles,command,provider)}catch(e:any){return result(400,{error:e.message})}
    change.profile.code=directory.ensure(change.profile.sub).code;
-   const next={...doc,...directory.snapshot(),revision:doc.revision+1,users:[...directory.profiles.filter(u=>u.sub!==change.profile.sub),change.profile]};
+   const previous=command.type==='editUser'?(target||users.find(u=>u.sub===change.profile.sub)):undefined;
+   if(previous&&(previous.sub!==change.profile.sub||!['FinanceLead','FinanceOfficer'].includes(change.profile.role)||!canProcessRequest(change.profile,'prepare')))
+     releasePreparation(previous.sub);
+   const next={...doc,...directory.snapshot(),revision:doc.revision+1,users:[...users.filter(u=>u.sub!==change.profile.sub&&u.sub!==previous?.sub),change.profile]};
    await store.write(next,current.etag);
    if(change.invite){
      try{await provider.invite(change.profile.email)}catch{return result(200,{...view(next),message:'Account saved. Email delivery failed. Use Resend invitation.'})}

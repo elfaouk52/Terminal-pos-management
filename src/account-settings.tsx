@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useState,useRef} from 'react';
 import {t} from './i18n';
 import {ChangePasswordButton} from './login';
 import {apiFetch} from './auth';
@@ -9,7 +9,7 @@ import {
 } from './account-permissions';
 
 type Profile={sub:string;code:string;email:string;name:string;permissions?:Permission[];allowedPages?:WorkspacePage[];role:string};
-const blank={name:'',email:'',role:'' as StaffRole|'',permissions:[] as Permission[],allowedPages:[...workspacePages]};
+const blank={sub:'',name:'',email:'',role:'' as StaffRole|'',permissions:[] as Permission[],allowedPages:[...workspacePages]};
 const actionGroups:{label:string;keys:Permission[]}[]=[
  {label:'Terminals',keys:['receive','bankReturn']},
  {label:'Assign',keys:['request','prepare','movement']},
@@ -25,6 +25,9 @@ export default function AccountSettings({identity,demo,onChange}:{
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [form,setForm]=useState(blank),[editing,setEditing]=useState(false);
  const [active,setActive]=useState(false),[loaded,setLoaded]=useState(false);
+ const editor=useRef<HTMLFormElement>(null);
+ const [removing,setRemoving]=useState('');
+ const focusEditor=()=>requestAnimationFrame(()=>editor.current?.querySelector('input')?.focus());
  const owner=!demo&&identity?.isOwner;
  const options=Object.entries(staffTitles);
  const ready=options.every(([role])=>users.filter(user=>user.role===role).length===1);
@@ -39,15 +42,15 @@ export default function AccountSettings({identity,demo,onChange}:{
    if(!response.ok)throw Error(value.error||'Unable to load accounts.');
    setRevision(value.revision);setUsers(value.users||[]);setActive(value.state.roleWorkflow===true);setLoaded(true);
    if(command){
-    setNotice(value.message);setEditing(false);setForm(blank);await onChange();
+    setRemoving('');setNotice(value.message);setEditing(false);setForm(blank);await onChange();
    }
   }catch(error){setNotice(error.message)}finally{setBusy(false)}
  }
  useEffect(()=>{if(owner)void sync()},[owner]);
 
  function edit(user:Profile){
-  setEditing(true);
-  setForm({name:user.name,email:user.email,role:isStaffRole(user.role)?user.role:'',
+  setEditing(true);setRemoving('');focusEditor();
+  setForm({sub:user.sub,name:user.name,email:user.email,role:isStaffRole(user.role)?user.role:'',
    permissions:user.permissions??rolePermissions(user.role),allowedPages:user.allowedPages??[...workspacePages]});
  }
 
@@ -62,24 +65,37 @@ export default function AccountSettings({identity,demo,onChange}:{
    {loaded&&<div className="settings-content">
     {!active&&<div className="notice"><span>{t('Configure one Finance Lead, one Finance Officer and two Operations accounts first.')}</span>
      <button disabled={busy||!ready} onClick={()=>void sync({type:'activateRoleWorkflow'})}>{t('Activate new roles')}</button></div>}
-    <div className="settings-users">
-     {users.map(user=><article key={user.sub}>
-      <div><strong>{user.name}</strong><small dir="auto">{user.email} · {user.code}</small></div>
-      <span>{t(isStaffRole(user.role)?staffTitles[user.role]:'Role assignment required')}</span>
-      <button disabled={busy} onClick={()=>edit(user)}>{t('Edit')}</button>
-      <button disabled={busy||!isStaffRole(user.role)} onClick={()=>void sync({type:'inviteUser',sub:user.sub})}>{t('Resend invitation')}</button>
-     </article>)}
-    </div>
-    <form onSubmit={event=>{event.preventDefault();void sync({...form,type:editing?'editUser':'addUser'});}}>
-     <h3>{t(editing?'Edit user permissions':'Add user')}</h3>
+    <div className="role-owner"><strong>{t('Super admin')}</strong><span>{identity?.name} · {identity?.code}</span></div>
+    {[
+      {label:'Finance team',slots:options.slice(0,2)},
+      {label:'Operations team',slots:options.slice(2)},
+      {label:'Role assignment required',slots:users.filter(user=>!isStaffRole(user.role)).map(user=>[user.sub,'Role assignment required'])}
+    ].filter(group=>group.slots.length).map(group=><section key={group.label} className="role-group">
+     <h3>{t(group.label)}</h3><div className="role-slots">{group.slots.map(([role,label])=>{
+      const user=users.find(person=>isStaffRole(role)?person.role===role:person.sub===role);
+      return <article key={role}><h4>{t(label)}</h4>{user?<><strong>{user.name}</strong>
+       <small><bdi>{user.email}</bdi> · <bdi>{user.code}</bdi></small>
+       <div className="role-actions"><button disabled={busy} onClick={()=>edit(user)}>{t('Edit user')}</button>
+        {isStaffRole(user.role)&&<button disabled={busy} onClick={()=>void sync({type:'inviteUser',sub:user.sub})}>{t('Resend invitation')}</button>}
+        <button disabled={busy} className="role-remove" onClick={()=>setRemoving(user.sub)}>{t('Remove user')}</button></div>
+       {removing===user.sub&&<div role="alert"><p>{t('Revoke workspace access for this user?')}</p>
+        <button disabled={busy} onClick={()=>void sync({type:'removeUser',sub:user.sub})}>{t('Confirm removal')}</button>
+        <button disabled={busy} onClick={()=>setRemoving('')}>{t('Cancel')}</button></div>}
+      </>:<><small>{t('Vacant role')}</small><button disabled={busy} onClick={()=>{
+       setForm({...blank,role:role as StaffRole,permissions:rolePermissions(role)});setEditing(false);setRemoving('');focusEditor();
+      }}>{t('Add user')}</button></>}</article>;
+     })}</div></section>)}
+    <form ref={editor} onSubmit={event=>{event.preventDefault();void sync({...form,type:editing?'editUser':'addUser'});}}>
+     <h3>{t(editing?'Edit user':'Add user')}</h3>
      <div className="formgrid">
       <label>{t('Name')}<input required maxLength={120} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
-      <label>{t('Email')}<input required type="email" disabled={editing} value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+      <label>{t('Email')}<input required type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
       <label>{t('Role')}<select required value={form.role} onChange={e=>setForm({...form,role:e.target.value as StaffRole,permissions:rolePermissions(e.target.value)})}>
        <option value="" disabled>{t('Select…')}</option>{options.map(([role,label])=><option key={role} value={role}
-        disabled={users.some(user=>user.role===role&&(!editing||user.email!==form.email))}>{t(label)}</option>)}
+        disabled={users.some(user=>user.role===role&&(!editing||user.sub!==form.sub))}>{t(label)}</option>)}
       </select></label>
      </div>
+     {editing&&users.find(user=>user.sub===form.sub)?.email!==form.email.trim().toLowerCase()&&<p className="notice">{t('Changing the email transfers this role to the new account.')}</p>}
      {form.role&&<div className="settings-permissions">
       <fieldset><legend>{t('Page access')}</legend>
        <div className="permission-list">{workspacePages.map(page=><label key={page}>
@@ -100,7 +116,7 @@ export default function AccountSettings({identity,demo,onChange}:{
       </fieldset>
      </div>}
      <div className="settings-account-actions">
-      <button disabled={busy} className="primary">{t(editing?'Save permissions':'Add user')}</button>
+      <button disabled={busy} className="primary">{t(editing?'Save changes':'Add user')}</button>
       {editing&&<button type="button" onClick={()=>{setEditing(false);setForm(blank)}}>{t('Cancel edit')}</button>}
      </div>
     </form>

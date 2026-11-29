@@ -267,13 +267,14 @@
 .settings-content {padding:0 1.25rem 1.25rem;}
 .settings-account-actions {display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;}
 .settings-account-actions label {margin:0;min-width:10rem;}
-.settings-users {display:grid;gap:.5rem;margin-block-end:1.25rem;}
-.settings-users article {
-  display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;padding:.7rem .85rem;
-  border:1px solid var(--workspace-border);border-radius:10px;
-}
-.settings-users article div {flex:1 1 14rem;min-width:0;overflow-wrap:anywhere;}
-.settings-users article small {display:block;}
+.role-owner,.role-slots article {border:1px solid var(--workspace-border);border-radius:12px;padding:1rem;}
+.role-owner {display:flex;gap:1rem;align-items:center;background:#f0f7fb;}
+.role-group {margin-block:1.25rem;}
+.role-slots {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));gap:.75rem;}
+.role-slots article {display:grid;align-content:start;justify-items:start;gap:.5rem;overflow-wrap:anywhere;}
+.role-slots h4 {margin:0;color:#125477;}
+.role-actions {display:flex;flex-wrap:wrap;gap:.4rem;}
+.role-actions .role-remove {color:#a12b35;}
 .settings-permissions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-block:.75rem;}
 .settings-permissions fieldset {min-width:0;margin:0;padding:.8rem 1rem;}
 .settings-permissions h4 {margin:.75rem 0 .3rem;}

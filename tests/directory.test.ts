@@ -119,3 +119,27 @@ test('page access and allowed actions are saved independently for each staff acc
  assert.deepEqual((await f.call(user.sub)).identity.allowedPages,[]);
  assert.equal((await f.call('owner-sub')).identity.allowedPages,undefined);
 });
+
+test('owner can replace or remove staff while preserving actor codes and revoking existing sessions',async()=>{
+ const f=fixture();
+ const original=(await f.call('owner-sub',add)).users[0];
+ const doc=f.document();
+ doc.state.requests=[{status:'pending',allocation:{stage:'preparing',preparedBy:original.sub,history:[]}}];
+ f.seed(doc);
+ const replace={...add,type:'editUser',sub:original.sub,email:'replacement@example.com'};
+ assert.equal((await f.call(original.sub,replace)).status,403);
+ const result=await f.call('owner-sub',replace);
+ assert.equal(result.status,200);
+ assert.equal(result.state.requests[0].allocation.stage,'requested');
+ assert.equal(result.state.requests[0].allocation.preparedBy,undefined);
+ const [replacement]=result.users;
+ assert.notEqual(replacement.code,original.code);
+ assert.equal(replacement.role,original.role);
+ assert.equal((await f.call(original.sub)).status,403);
+ const remove={type:'removeUser',sub:replacement.sub};
+ assert.equal((await f.call(replacement.sub,remove)).status,403);
+ assert.equal((await f.call('owner-sub',{...remove,sub:'owner-sub'})).status,403);
+ assert.equal((await f.call('owner-sub',remove)).users.length,0);
+ assert.equal((await f.call(replacement.sub)).status,403);
+ assert.equal((await f.call('owner-sub',add)).users[0].code,original.code);
+});

@@ -256,3 +256,26 @@ test('Operations records maintenance dispatch and receipt directly while retaini
   legacy.devices[0].rep='';
   assert.equal(act(legacy,{...dispatch,action:'repair'},operations2).devices[0].rep,rep.id);
 });
+
+for(const action of ['warehouse','terminate'] as const){
+  test('representative custody ends only on approval of '+action+' return',()=>{
+    const {s,requestId}=reviewedAllocation();
+    const assigned=act(s,{type:'confirmAllocation',requestId,scans:['00001','00002'],excluded:[]},operations);
+    const [returned,retained]=assigned.devices;
+    const pending=act(assigned,{type:'action',action,ids:[returned.id],warehouse:'Main warehouse',
+      condition:good,note:'Return receipt'},action==='warehouse'?operations:officer);
+    for(const unchanged of [pending,reject(pending)]){
+      assert.deepEqual(unchanged.devices,assigned.devices);
+    }
+    const confirmed=approve(pending);
+    const device=confirmed.devices.find(item=>item.id===returned.id)!;
+    assert.equal(device.rep,'');
+    assert.equal(device.status,action==='warehouse'?'warehouse':'terminated');
+    assert.equal(device.warehouse,action==='warehouse'?'Main warehouse':'');
+    assert.deepEqual(confirmed.devices.find(item=>item.id===retained.id),retained);
+    const movement=confirmed.events[0];
+    assert.equal(movement.phase,'approved');
+    assert.equal(movement.before?.rep,rep.id);
+    assert.equal(movement.after?.rep,'');
+  });
+}
