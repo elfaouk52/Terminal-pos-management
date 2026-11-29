@@ -1,7 +1,7 @@
 import {notifyReviewers,defaultMail} from './review-mail';
 import {emptyState,applyCommand,type ManagerRole} from '../src/engine';
 import {DirectoryProvider,Profile,ownerSubject,userChange,prepareAccounts} from './directory';
-import {isStaffRole,permitted} from '../src/account-permissions';
+import {canProcessRequest,isStaffRole,permitted} from '../src/account-permissions';
 import {visibleNotices} from '../src/workflow-rules';
 export type Store={read:()=>Promise<{document:any;etag?:string}>;write:(document:any,etag?:string)=>Promise<void>};
 const result=(statusCode:number,value:any)=>({statusCode,headers:{'content-type':'application/json','cache-control':'no-store'},body:JSON.stringify(value)});
@@ -24,7 +24,7 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
  const opsRoles=['Operations1','Operations2'];
  const roleWorkflow=doc.state.roleWorkflow===true;
  const role:ManagerRole=isOwner?'Owner':opsRoles.includes(profile.role)?'OperationsManagers':profile.role as ManagerRole;
- const identity={permissions:isOwner?undefined:profile.permissions,id:claims.sub,name:profile?.name||(isOwner?'Omar Helmy':claims.username||claims.sub),code:directory.active.code,preferredLanguage:directory.active.language??'en',role,isOwner,canEdit:true};
+ const identity={allowedPages:isOwner?undefined:profile.allowedPages,permissions:isOwner?undefined:profile.permissions,id:claims.sub,name:profile?.name||(isOwner?'Omar Helmy':claims.username||claims.sub),code:directory.active.code,preferredLanguage:directory.active.language??'en',role,isOwner,canEdit:true};
  const notices=(document:any)=>visibleNotices(document.state,identity).map(entry=>({...entry,readBy:entry.readBy?.includes(identity.id)?[identity.id]:[]}));
  const view=(document:any)=>({revision:document.revision,state:{...document.state,...(roleWorkflow||document.state.roleWorkflow?{notices:notices(document)}:{})},identity,...(isOwner?{users:document.users||[]}:{})});
  if(method==='GET'){
@@ -91,8 +91,14 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
    return result(403,{error:'Activate the new roles first'});
  let state;try{state=applyCommand(doc.state,command,identity.name,identity)}catch(e:any){return result(400,{error:e.message})}
  const newNotices=(state.notices||[]).slice(0,(state.notices?.length||0)-(doc.state.notices?.length||0));
- const missingApprover=newNotices.some(entry=>['bankReview','financeReview','allocationReview','allocationReady','movementReview'].includes(entry.kind)
-  &&!users.some(user=>(user.sub!==identity.id||entry.kind==='allocationReady')&&permitted(user,entry.kind==='allocationReview'&&state.requests?.find(r=>r.id===entry.requestId)?.allocation?.stage==='requested'?'prepare':'review')&&entry.roles.some(role=>role===user.role||(role==='OperationsManagers'&&opsRoles.includes(user.role)))));
+ const missingApprover=newNotices.some(entry=>{
+  if(!['bankReview','financeReview','allocationReview','allocationReady','movementReview'].includes(entry.kind))return false;
+  const request=state.requests?.find(item=>item.id===entry.requestId);
+  const action=entry.kind==='allocationReview'&&request?.allocation?.stage==='requested'?'prepare':'review';
+  return !users.some(user=>(user.sub!==identity.id||entry.kind==='allocationReady')
+   &&canProcessRequest(user,action)
+   &&entry.roles.some(role=>role===user.role||(role==='OperationsManagers'&&opsRoles.includes(user.role))));
+ });
  if(missingApprover)return result(409,{error:'Configure the designated approver first.'});
  const document={...doc,...directory.snapshot(),revision:doc.revision+1,state};
  if(Buffer.byteLength(JSON.stringify(document))>3500000)return result(413,{error:'Pilot storage limit reached. Export records and contact your administrator.'});

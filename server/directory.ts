@@ -1,9 +1,9 @@
-import {isStaffRole,rolePermissions,type Permission} from '../src/account-permissions';
+import {isStaffRole,rolePermissions,workspacePages,type Permission,type WorkspacePage} from '../src/account-permissions';
 export const ownerEmail = 'omar.helmy@arrabtel.com';
 export const roles = ['Viewers', 'DeviceManagers', 'FinanceManagers', 'FinanceLead', 'FinanceOfficer', 'OperationsManagers','Operations1','Operations2'] as const;
 export type UserRole = typeof roles[number];
 type Account = {sub:string; email:string; verified:boolean; status:string};
-export type Profile = {sub:string; code:string; email:string; name:string; role:UserRole;permissions?:Permission[]};
+export type Profile = {sub:string; code:string; email:string; name:string; role:UserRole;permissions?:Permission[];allowedPages?:WorkspacePage[]};
 export type DirectoryProvider = {
   lookup(email:string):Promise<Account|null>;
   create(email:string):Promise<Account>;
@@ -19,6 +19,9 @@ export async function userChange(users:Profile[], command:any, provider:Director
   if (!name || name.length>120 || !isStaffRole(command.role) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || email===ownerEmail)
     throw Error('Enter a valid name, email and platform role.');
   const current = users.find(u=>u.email===email);
+  const pages=command.allowedPages;
+  if(pages!==undefined&&(!Array.isArray(pages)||pages.some(page=>!workspacePages.includes(page))))throw Error('Invalid page permissions');
+  const pageAccess=pages===undefined?{}:{allowedPages:[...new Set<WorkspacePage>(pages)]};
   const permissions=command.permissions??rolePermissions(command.role);
   if(!Array.isArray(permissions)||permissions.some(key=>!rolePermissions(command.role).includes(key)))throw Error('Invalid account permissions');
   const access=command.permissions!==undefined?{permissions}:current?.permissions?{permissions:rolePermissions(command.role)}:{};
@@ -26,12 +29,12 @@ export async function userChange(users:Profile[], command:any, provider:Director
     throw Error('This role is already assigned to an account.');
   if(command.type==='editUser'){
     if(!current)throw Error('Account not found.');
-    return {profile:{...current,...access,name,role:command.role},invite:false};
+    return {profile:{...current,...access,...pageAccess,name,role:command.role},invite:false};
   }
   if(command.type!=='addUser' || current)throw Error('Account already managed or invalid operation.');
   const account = await provider.lookup(email) || await provider.create(email);
   if(!account.sub || account.email.toLowerCase()!==email || users.some(u=>u.sub===account.sub))throw Error('Account identity conflict.');
-  return {profile:{sub:account.sub,...access,code:'',email,name,role:command.role},invite:account.status==='FORCE_CHANGE_PASSWORD'};
+  return {profile:{sub:account.sub,...access,...pageAccess,code:'',email,name,role:command.role},invite:account.status==='FORCE_CHANGE_PASSWORD'};
 }
 
 export type Language = 'ar'|'en';

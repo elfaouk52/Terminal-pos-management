@@ -6,6 +6,15 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+  "My account": "حسابي",
+  "Page access": "صلاحيات الصفحات",
+  "Allowed actions": "صلاحيات الإجراءات",
+  "Review and decide requests": "مراجعة الطلبات واعتمادها أو رفضها",
+  "Manage representatives": "إدارة المندوبين",
+  "Edit user permissions": "تعديل صلاحيات المستخدم",
+  "Workspace resources": "موارد مساحة العمل",
+  "This page is disabled for your account": "هذه الصفحة غير متاحة ضمن صلاحيات حسابك",
+  "Invalid page permissions": "صلاحيات الصفحات المحددة غير صالحة",
   "Role assignment required":"بانتظار تعيين دور",
   "This role is already assigned to an account.":"هذا الدور معيّن لحساب آخر.",
   "Each Finance officer needs the other officer’s approval. Operations verifies the allocated serials.":"يعتمد كل مسؤول مالي طلبات الآخر، ثم تتحقق العمليات من سيريالات التوجيه.",
