@@ -124,6 +124,7 @@
         "UsernameConfiguration": {
           "CaseSensitive": false
         },
+        "UserAttributeUpdateSettings": {"AttributesRequireVerificationBeforeUpdate": ["email"]},
         "AutoVerifiedAttributes": [
           "email"
         ],
@@ -298,7 +299,8 @@
                   "Effect": "Allow",
                   "Action": [
                     "cognito-idp:AdminGetUser",
-                    "cognito-idp:AdminCreateUser"
+                    "cognito-idp:AdminCreateUser",
+                    "cognito-idp:AdminUpdateUserAttributes"
                   ],
                   "Resource": {
                     "Fn::GetAtt": [

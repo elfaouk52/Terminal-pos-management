@@ -143,3 +143,29 @@ test('owner can replace or remove staff while preserving actor codes and revokin
  assert.equal((await f.call(replacement.sub)).status,403);
  assert.equal((await f.call('owner-sub',add)).users[0].code,original.code);
 });
+
+test('only the verified owner may request an email change and the confirmed identity survives address reuse',async()=>{
+ const f=fixture();
+ const staff=(await f.call('owner-sub',add)).users[0];
+ const initial=(await f.call('owner-sub')).identity;
+ const account=f.accounts.get(ownerEmail)!;
+ const calls:string[][]=[];
+ f.provider.lookup=async key=>f.accounts.get(key)||[...f.accounts.values()].find(a=>a.sub===key)||null;
+ f.provider.requestEmailCode=async(sub,email)=>{
+  assert.equal(f.document().ownerSub,initial.id);
+  calls.push([sub,email]);
+ };
+ const email='new-owner@example.com',command={type:'requestOwnerEmailCode',email};
+ assert.equal((await f.call(staff.sub,command)).status,403);
+ assert.equal((await f.call('owner-sub',{...command,email:staff.email})).status,400);
+ assert.equal(calls.length,0);
+ assert.equal((await f.call('owner-sub',command)).identity.email,ownerEmail);
+ assert.deepEqual(calls,[[initial.id,email]]);
+ // Cognito changes the address after the user verifies the code.
+ f.accounts.delete(ownerEmail);account.email=email;f.accounts.set(email,account);
+ f.accounts.set(ownerEmail,{...account,sub:'someone-else',email:ownerEmail});
+ const verified=(await f.call('owner-sub')).identity;
+ assert.deepEqual(verified,{...initial,email});
+ assert.equal((await f.call('someone-else')).status,403);
+ assert.equal((await f.call('owner-sub',{...add,email,role:'Operations1'})).status,403);
+});
