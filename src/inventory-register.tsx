@@ -53,6 +53,7 @@ export default function InventoryRegister({
   return <section className="panel inventory-register">
     <div className="sectionhead"><div><h2>{t(title)}</h2><p>{rows.length} {t('Matching devices')}</p></div>
       <div className="batch-actions">
+        {hasFilters&&<button onClick={clear}>{t('Clear inventory filters')}</button>}
         {page==='Terminals'&&<button disabled={!rows.length} onClick={()=>download('arrab-terminals.csv',inventoryCSVRows(rows,index,location))}><Download size={16}/>{t('Export CSV')}</button>}
         <ReportExport filename={page==='Assign'?'arrab-assignments.xlsx':page==='Trash'?'arrab-archived-inventory.xlsx':'arrab-inventory.xlsx'}
           title={page==='Assign'?'Assign':page==='Trash'?'Trash':'Inventory register'} count={rows.length} getRows={report}/>
@@ -61,7 +62,8 @@ export default function InventoryRegister({
     <div className="toolbar inventory-searchbar">
       <div className="search"><Search size={17}/><input aria-label={t('Search terminals')} placeholder={t('Search TID, serial or representative…')}
         value={filters.query||''} onChange={event=>update({...filters,query:event.target.value})}/></div>
-    </div><div className="filter-strip"><div className="toolbar inventory-searchbar">
+    </div>
+    <div className="inventory-filter-grid" role="group" aria-label={t('Inventory filters')}>
       <label>{t('Status')}<select value={filters.status||''} onChange={event=>update({...filters,status:(event.target.value||undefined) as InventoryStatus|undefined})}>
         <option value="">{t('All statuses')}</option>
         {inventoryStatuses.map(status=><option key={status} value={status}>{statusTitle(status)}</option>)}
@@ -73,10 +75,9 @@ export default function InventoryRegister({
       <label>{t('Filter by stock condition')}<select value={filters.flag||''} onChange={event=>update({...filters,flag:(event.target.value||undefined) as StockFlag|undefined})}>
         <option value="">{t('All')}</option>{Object.entries(flagLabels).map(([id,label])=><option key={id} value={id}>{t(label)}</option>)}
       </select></label>
-      {hasFilters&&<button onClick={clear}>{t('Clear inventory filters')}</button>}
+      <InventoryScopeControls state={state} index={index} scope={filters.scope||{}} change={scopeChanged}/>
+      <LastActionFilter value={dates} onChange={onDates}/>
     </div>
-    <InventoryScopeControls state={state} index={index} scope={filters.scope||{}} change={scopeChanged}/>
-    <LastActionFilter value={dates} onChange={onDates}/></div>
     {chosen.length>0&&<div className="selection">
       <b>{chosen.length} {t('selected')}</b>
       <button disabled={!canMove} onClick={openAction}>{t(actionLabel)} <ArrowUpRight size={15}/></button>

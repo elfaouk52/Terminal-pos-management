@@ -34,3 +34,14 @@
 .notification-row-heading {display:flex;justify-content:space-between;align-items:baseline;gap:.6rem;}
 .notification-count {white-space:nowrap;color:#175357;}
 .notification-row small {display:flex;gap:.55rem;flex-wrap:wrap;color:#47616b;}
+
+.allocation-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  border: 1px solid var(--arrab-border);
+  color: inherit;
+}
+.allocation-dialog::backdrop { background: #102e2877; backdrop-filter: blur(3px); }
+.allocation-dialog :is(input, select) { min-width: 0; width: 100%; }
