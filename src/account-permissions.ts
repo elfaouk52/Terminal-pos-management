@@ -43,5 +43,11 @@ export function canProcessRequest(identity:{allowedPages?:WorkspacePage[];permis
 
 export function roleTitle(role:string){
   if(isStaffRole(role))return staffTitles[role];
-  return role==='Owner'?'Super admin':role==='OperationsManagers'?'Operations team':role;
+  switch(role){
+    case 'Owner': return 'Super admin';
+    case 'OperationsManagers': return 'Operations team';
+    case 'DeviceManagers': return 'Device manager';
+    case 'FinanceManagers': return 'Finance manager';
+    default: return role;
+  }
 }

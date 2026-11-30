@@ -1,3 +1,4 @@
+import {actorDisplay,ActorLabel} from './actor-display';
 import {roleTitle} from './account-permissions';
 import {useId, useState} from 'react';
 import {ArrowLeft, Bell, ChevronRight, ScanBarcode} from 'lucide-react';
@@ -154,10 +155,10 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
       <span className={'badge approval '+request.status}>{t(a?stages[a.stage]:request.status)}</span>
     </div>
     <div className="request-details-body">
-      <p>{t('Requested by')} {t(roleTitle(request.staffRole||request.role))}: {request.actor} · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi> · {date(request.at)}{representative&&<> · {t('Representative')} {representative.name} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
+      <p>{t('Requested by')} <ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi> · <bdi>{date(request.at)}</bdi>{representative&&<> · {t('Representative')} {representative.name} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
       {state.roleWorkflow&&!a&&request.status==='pending'&&<p>{reviewerLabel(request,state)}</p>}
       {request.command.note&&<p>{request.command.note}</p>}
-      {request.decision&&<p>{t('Decision by')} {t(roleTitle(request.decision.staffRole||request.decision.role))}: {request.decision.actor} · {t('Account code')}: <bdi>{request.decision.actorCode||'—'}</bdi> · {date(request.decision.at)}{decisionReason&&<> · {t(decisionReason)}</>}</p>}
+      {request.decision&&<p>{t('Decision by')} <ActorLabel record={request.decision}/> · {t('Account code')}: <bdi>{request.decision.actorCode||'—'}</bdi> · <bdi>{date(request.decision.at)}</bdi>{decisionReason&&<> · {t(decisionReason)}</>}</p>}
       {isBankReceipt(request)&&request.status==='approved'&&request.decision&&<p>{t('Bank receipt date')} {date(request.decision.at)}</p>}
       <Totals devices={request.changes.map(change=>change.after)}/>
       {staged&&request.changes.length>0&&<div className="tablewrap"><table>
@@ -195,7 +196,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
       </div>}
       {showOps&&<OperationsScan key={request.id+'/'+a?.history.length} request={request} busy={busy} save={save}/>}
       {a&&<details><summary>{t('Request history')}</summary><ul>{a.history.map((entry,index)=>
-        <li key={index}>{t(stages[entry.stage])} · {t(roleTitle(entry.staffRole||entry.role))}: {entry.actor} · {t('Account code')}: {entry.actorCode||'—'} · {date(entry.at)}{entry.reason&&<> · {entry.reason}</>}</li>)}</ul></details>}
+        <li key={index}>{t(stages[entry.stage])} · <ActorLabel record={entry}/> · {t('Account code')}: <bdi>{entry.actorCode||'—'}</bdi> · <bdi>{date(entry.at)}</bdi>{entry.reason&&<> · {entry.reason}</>}</li>)}</ul></details>}
     </div>
   </section>;
 }
@@ -212,7 +213,7 @@ export default function WorkflowRequests({state,identity,requests,filter,statusC
   const selected=state.requests?.find(request=>request.id===open);
   const rows=requests.filter(request=>(filter==='all'||request.status===filter||request.changes.some(change=>itemStatus(request,change)===filter))
     &&(kind==='all'||requestKind(request.command)===kind)
-    &&[requestCode(request),request.actor].some(value=>value.toLowerCase().includes(query.trim().toLowerCase())));
+    &&[requestCode(request),...Object.values(actorDisplay(request))].some(value=>value.toLowerCase().includes(query.trim().toLowerCase())));
   if(selected)return <RequestDetail key={selected.id} request={selected} state={state} identity={identity} busy={busy}
     save={save} prepare={prepare} viewDevice={viewDevice} location={location} onBack={()=>select('')}/>;
   return <>
@@ -228,7 +229,7 @@ export default function WorkflowRequests({state,identity,requests,filter,statusC
         return <tr key={request.id} className={'approval-row '+request.status}>
           <td><button className="textbutton mono" onClick={()=>select(request.id)}><b dir="ltr">{requestCode(request)}</b><ChevronRight size={16}/></button></td>
           <td>{title(request)}</td><td>{request.allocation?.count??totals.devices}</td><td>{totals.chargers}</td>
-          <td>{t(roleTitle(request.staffRole||request.role))}: {request.actor} · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi></td><td>{t(request.allocation?stages[request.allocation.stage]:request.status)}</td><td>{date(request.at)}</td>
+          <td><ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi></td><td>{t(request.allocation?stages[request.allocation.stage]:request.status)}</td><td>{date(request.at)}</td>
         </tr>;
       })}</tbody>
     </table></div>

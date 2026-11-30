@@ -1,10 +1,11 @@
+import {ActorLabel} from './actor-display';
 import {currentCondition,serviceOrigin} from './engine';
 import {setLanguage,t,translateMessage,workspaceLocale} from './i18n';
 'use client';
 import {WorkspaceSession} from './workspace-session';
 import Scanner,{scanMovementActions} from './scanner';
 import Maintenance from './maintenance';
-import {canOpenPage,permitted,roleTitle,staffTitles,workspacePages,type StaffRole} from './account-permissions';
+import {canOpenPage,permitted,staffTitles,workspacePages,type StaffRole} from './account-permissions';
 import AccountShortcuts from './account-shortcuts';
 import AccountSettings from './account-settings';
 import {noActionDateFilter,type ActionDateFilter} from './last-action-filter';
@@ -53,7 +54,7 @@ export default function Dashboard(){
  const [movementRoute,setMovementRoute]=useState(0);
  const [requestKindFilter,setRequestKindFilter]=useState('all');
  const [requestFilter,setRequestFilter]=useState('pending'),[editRep,setEditRep]=useState('');
- const actingIdentity:Identity|null=demo?{id:'demo-'+demoRole,name:t('Demo user'),staffRole:demoRole,code:'DEMO-'+String(Object.keys(staffTitles).indexOf(demoRole)+1),role:demoRole==='FinanceLead'||demoRole==='FinanceOfficer'?demoRole:'OperationsManagers',canEdit:true}:identity;
+ const actingIdentity:Identity|null=demo?{id:'demo-'+demoRole,name:'Demo user',staffRole:demoRole,code:'DEMO-'+String(Object.keys(staffTitles).indexOf(demoRole)+1),role:demoRole==='FinanceLead'||demoRole==='FinanceOfficer'?demoRole:'OperationsManagers',canEdit:true}:identity;
  const canView=(destination:string)=>canOpenPage(actingIdentity,destination);
  const page=canView(requestedPage)?requestedPage:workspacePages.find(canView)??'Workspace settings';
  const canRequestAllocation=permitted(actingIdentity,'request')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers';
@@ -210,7 +211,7 @@ export default function Dashboard(){
   queue={myQueue.length} overdue={stock.overdue}
   onBack={page==='Settings'?()=>setPage(previousWorkspacePage.current):undefined}
   account={(demo||identity)&&<>
-   {actingIdentity&&<div className="signed-in-user"><strong dir="auto">{t(roleTitle(actingIdentity.staffRole||actingIdentity.role))}: {actingIdentity.name}</strong>{actingIdentity.code&&<small>{t('Account code')}: <bdi>{actingIdentity.code}</bdi></small>}</div>}
+   {actingIdentity&&<div className="signed-in-user"><strong dir="auto"><ActorLabel record={{actor:actingIdentity.name,actorId:actingIdentity.id,staffRole:actingIdentity.staffRole,role:actingIdentity.role}}/></strong>{actingIdentity.code&&<small>{t('Account code')}: <bdi>{actingIdentity.code}</bdi></small>}</div>}
    {canView('Approvals')&&<Notifications state={data} identity={actingIdentity} busy={busy}
     unread={data.roleWorkflow?(demo?visibleNotices(data,actingIdentity).filter(notice=>!notice.readBy?.includes(actingIdentity?.id)).length:unread):
      myQueue.filter(request=>!seenLegacy.includes(request.id)).length}
@@ -292,7 +293,7 @@ export default function Dashboard(){
  <div className="modalfoot"><button type="button" onClick={()=>setModal('')} disabled={busy}>{t("Cancel")}</button><button className="primary" disabled={busy||readingImport||(modal==='intake'&&bulk&&!intakeMatched)||(!demo&&loading)} type="submit">{busy?t('Saving…'):demo?t('Apply to demo'):modal==='settings'||modal==='action'&&directServiceMovement(data,actingIdentity,action)?t('Save record'):t('Submit for approval')}<CheckCircle2 size={16}/></button></div></form></section></div>}
  {current&&!modal&&<div className="overlay" onClick={()=>setDetail(null)}><section className="drawer" role="dialog" aria-modal="true" aria-label={t("Device detail")} onClick={e=>e.stopPropagation()}><div className="modalhead"><div><p className="eyebrow">{t("DEVICE RECORD")}</p><h2 className="mono">{current.tid}</h2><span className={'badge '+current.status}>{t(labels[current.status])}</span></div><button className="iconbtn" aria-label={t("Close device detail")} onClick={()=>setDetail(null)}><X/></button></div><div className="drawerbody">{!confirmed&&<div className="warningbox">{t("Proposed intake record — not part of confirmed inventory.")}</div>}<div className="devicehero"><TabletSmartphone size={44}/><div><h3>{current.model}</h3><p>{current.bank} · {current.serial}</p></div></div><div className="detailgrid">{[['Current location',location(current)],['Charger',current.condition.charger?'Included':'Missing'],['Screen',current.condition.screen],['Other damage',current.condition.damage||t('None recorded')]].map(([k,v])=><div key={k}><small>{k}</small><b>{v}</b></div>)}</div><h3>{t("Serial history")}</h3><div className="serialhistory">{current.serials.map((s,i)=><span key={i} className="mono">{s}{i===current.serials.length-1&&<em>{t("current")}</em>}</span>)}</div><div className="draweractions">
   {trackedRequest&&<button onClick={()=>showRequest(trackedRequest.id)}>{t('Open request')} <b dir="ltr">{requestCode(trackedRequest)}</b></button>}
-  <button onClick={()=>showActivity({device:current.id})}><History size={16}/>{t('Open device movements')}</button><button disabled={!confirmed||!movementOptions([current.id]).length||latestApproval.get(current.id)==='pending'} className="primary" onClick={()=>openAction([current.id],current.archived?'restore':current.status==='maintenance'?'repair':current.status==='terminated'?'archive':'inspect')}><ArrowLeftRight size={16}/> {t("Record movement")}</button><button onClick={()=>window.print()}><Printer size={16}/> {t("Print record")}</button></div><h3>{t("Device timeline")}</h3>{data.events.filter(e=>e.device===current.id).map(e=><div className={'detailevent '+requestStatus(data,e)} key={e.id}><b>{t(e.action)}</b>{approvalView(e)}<time>{fmt(e.at)}</time><p>{e.note||t('No additional notes')}</p><small>{e.before?location(e.before):t('Bank')} → {location(e.after)}<br/>{e.after.serial} {t("· Charger")} {e.after.condition.charger?t('included'):t('missing')} {t("· Screen")} {t(e.after.condition.screen)}<br/>{e.after.condition.damage} {t("· Recorded by")} {e.actor} · {e.actorCode||t('Code not recorded')}</small></div>)}</div></section></div>}
+  <button onClick={()=>showActivity({device:current.id})}><History size={16}/>{t('Open device movements')}</button><button disabled={!confirmed||!movementOptions([current.id]).length||latestApproval.get(current.id)==='pending'} className="primary" onClick={()=>openAction([current.id],current.archived?'restore':current.status==='maintenance'?'repair':current.status==='terminated'?'archive':'inspect')}><ArrowLeftRight size={16}/> {t("Record movement")}</button><button onClick={()=>window.print()}><Printer size={16}/> {t("Print record")}</button></div><h3>{t("Device timeline")}</h3>{data.events.filter(e=>e.device===current.id).map(e=><div className={'detailevent '+requestStatus(data,e)} key={e.id}><b>{t(e.action)}</b>{approvalView(e)}<time>{fmt(e.at)}</time><p>{e.note||t('No additional notes')}</p><small>{e.before?location(e.before):t('Bank')} → {location(e.after)}<br/>{e.after.serial} {t("· Charger")} {e.after.condition.charger?t('included'):t('missing')} {t("· Screen")} {t(e.after.condition.screen)}<br/>{e.after.condition.damage} {t("· Recorded by")} <ActorLabel record={e}/> · {e.actorCode||t('Code not recorded')}</small></div>)}</div></section></div>}
  </>
 }
 
