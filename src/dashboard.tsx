@@ -20,7 +20,7 @@ import {actionableRequests,createdReviewIds} from './review-queue';
 import RepresentativeImport from './representative-import';
 import ReviewNotification,{ReviewEmail} from './review-notification';
 import {requestStatus} from './requests';
-import WorkflowRequests,{NewAllocation,Notifications,RejectedBankIntakes} from './workflow-requests';
+import WorkflowRequests,{AllocationRequestDialog,Notifications,RejectedBankIntakes} from './workflow-requests';
 import {directServiceMovement,isFinance,mayPrepareAllocation,movementAllowed,visibleNotices,requestCode} from './workflow-rules';
 import {reconcile} from './serial-reconciliation';
 import BulkImport from './bulk-import';
@@ -44,7 +44,6 @@ export default function Dashboard(){
  const [demoRole,setDemoRole]=useState<StaffRole>('FinanceLead');
  const [openRequest,setOpenRequest]=useState('');
  const [preparing,setPreparing]=useState('');
- const [showAllocationForm,setShowAllocationForm]=useState(false);
  const [unread,setUnread]=useState(0);
  const [seenLegacy,setSeenLegacy]=useState<string[]>([]);
  const previousWorkspacePage=useRef('Overview');
@@ -111,7 +110,7 @@ export default function Dashboard(){
   if(command.type==='requestAllocation'&&canOpenPage(v.identity,'Approvals')){setPage('Approvals');setQueueOnly(false);setOpenRequest(v.state.requests[0].id);}
  }else{
   const newIds=createdReviewIds(command.type,data,v.state,v.identity.id);if(newIds.length)setNotificationIds(newIds);
- }}setModal('');setSelected([]);if(command.type==='requestAllocation')setShowAllocationForm(false);setToast(demo?'Demo updated — no company records changed':'Saved to your workspace');return true}catch(e:any){saveError.current=e.message;setError(e.message);return false}finally{setBusy(false)}}
+ }}setModal('');setSelected([]);setToast(demo?'Demo updated — no company records changed':'Saved to your workspace');return true}catch(e:any){saveError.current=e.message;setError(e.message);return false}finally{setBusy(false)}}
  const [queueOnly,setQueueOnly]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('view')==='approvals');
  const [notificationIds,setNotificationIds]=useState<string[]>([]);
  async function sendReviewEmail(requestIds:string[]):Promise<ReviewEmail>{
@@ -153,7 +152,7 @@ export default function Dashboard(){
    setMobile(false);setPage(next);return true;
   }
   setPage(next);setQueueOnly(false);setRequestFilter('pending');setRequestKindFilter('all');setOpenRequest('');
-  setPreparing('');setShowAllocationForm(false);setMobile(false);setDetail(null);clearInventory();
+  setPreparing('');setMobile(false);setDetail(null);clearInventory();
   if(next==='Movements'){setActivity({});setMovementRoute(value=>value+1);}
   return true;
  }
@@ -230,9 +229,9 @@ export default function Dashboard(){
    {!loading&&!demo&&<button disabled={busy} onClick={refreshWorkflow}><RefreshCw size={16}/>{t('Refresh')}</button>}
    {page==='Settings'&&!demo&&<button onClick={signOut}>{t('Sign out')}</button>}
    {canIntake&&['Overview','Terminals'].includes(page)&&<button className="primary" onClick={receive}><Plus size={17}/>{t('Receive devices')}</button>}
-   {page==='Assign'&&canRequestAllocation&&!preparing&&<button className="primary" onClick={()=>setShowAllocationForm(value=>!value)}>
+   {page==='Assign'&&canRequestAllocation&&!preparing&&<button className="primary" aria-haspopup="dialog" onClick={()=>{setError('');setModal('requestAllocation');}}>
     <Plus size={17}/>{t('Request allocation')}</button>}
-   {['Assign','Terminals','Maintenance'].includes(page)&&!preparing&&scanActions.length>0&&
+   {(page==='Assign'||(actingIdentity?.role!=='OperationsManagers'&&['Terminals','Maintenance'].includes(page)))&&!preparing&&scanActions.length>0&&
     <button onClick={()=>openScanner()}>{t(isFinance(actingIdentity?.role)?'Allocate devices':'Assign devices')}</button>}
   </>}>
  {demo?<div className="notice demo"><b>{t("Demo workspace")}</b><select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>setDemoRole(e.target.value as any)}>{Object.entries(staffTitles).map(([value,title])=><option key={value} value={value}>{t(title)}</option>)}</select><span>{t("Sample records only. Changes here are not saved to your company inventory.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);refresh();setSelected([]);setDetail(null)}}>{t("Return to live workspace")}</button></div>:null}
@@ -241,10 +240,6 @@ export default function Dashboard(){
  {page==='Overview'&&<WorkspaceHome state={data} index={index} stock={stock} queue={myQueue} pending={pending} canReceive={canIntake}
   location={location} receive={receive} assign={()=>navigate('Assign')} maintenance={()=>navigate('Maintenance')} reports={()=>navigate('Reports')}
   allRequests={showRequests} openRequest={showRequest} openDevice={setDetail} register={()=>showActivity()} inventory={showInventory}/>}
- {page==='Assign'&&canRequestAllocation&&!preparing&&showAllocationForm&&<section className="panel request-details">
-  <div className="sectionhead"><h2>{t('Request devices for a representative')}</h2></div>
-  <div className="request-details-body"><NewAllocation state={data} busy={busy} save={save}/></div>
- </section>}
  {page==='Assign'&&allocation&&mayPrepareAllocation(allocation,actingIdentity)&&<section className="panel request-details">
   <div className="sectionhead"><h2>{t('Allocation scan')} <b dir="ltr">{requestCode(allocation)}</b></h2>
   <button onClick={()=>{setPage('Approvals');setOpenRequest(allocation.id);setPreparing('');}}>{t('Back to requests')}</button></div>
@@ -285,7 +280,9 @@ export default function Dashboard(){
  {page!=='Settings'&&<footer><span>{t("ARRAB TERMINAL OPERATIONS")}</span><span><ShieldCheck size={13}/> {demo?t('Isolated demo session'):t('Cloud records · Private access')} {t("· Riyadh time")}</span></footer>}</WorkspaceShell>
  {notificationIds.length>0&&<ReviewNotification requestIds={notificationIds} send={sendReviewEmail} onClose={()=>setNotificationIds([])}/>}
  {toast&&<div className="toast" role="status"><CheckCircle2 size={19}/>{translateMessage(toast)}</div>}
- {modal&&modal!=='scanAssign'&&<div className="overlay" onClick={()=>!busy&&setModal('')}><section className="modal" role="dialog" aria-modal="true" aria-label={modal==='intake'?'Receive devices':modal==='action'?'Record movement':'Add '+kind} onClick={e=>e.stopPropagation()}><div className="modalhead"><div><p className="eyebrow">{modal==='intake'?t('BANK → WAREHOUSE'):t('ARRAB OPERATIONS')}</p><h2>{modal==='intake'?t('Receive devices'):modal==='action'?t('Record movement'):t(editRep?'Edit representative':({reps:'Add representative',regions:'Add region',banks:'Add bank',warehouses:'Add warehouse'} as Record<string,string>)[kind]||'Add representative')}</h2></div><button className="iconbtn" disabled={busy} onClick={()=>setModal('')} aria-label={t("Close dialog")}><X size={21}/></button></div><form onSubmit={e=>{e.preventDefault();if(modal==='settings')save({type:'settings',kind,name,region,code,phone,city,...(editRep?{editId:editRep}:{})});else if(modal==='intake'){if(bulk&&!intakeMatched){setError('Resolve unmatched serials before approving');return;}let parsed;try{parsed=bulk?validateRows(normalizeRows(parseText(rows)),data.devices,bank):[{tid,serial,model}]}catch(err:any){setError(err.message);return};save({type:'intake',rows:parsed,...(bulk?{scans}:{}),bank,warehouse,condition:cond,note,
+ {modal==='requestAllocation'&&page==='Assign'&&canRequestAllocation&&!preparing&&
+  <AllocationRequestDialog state={data} busy={busy} save={save} error={error} onDismiss={()=>{setError('');setModal('');}}/>}
+ {['intake','action','settings'].includes(modal)&&<div className="overlay" onClick={()=>!busy&&setModal('')}><section className="modal" role="dialog" aria-modal="true" aria-label={modal==='intake'?'Receive devices':modal==='action'?'Record movement':'Add '+kind} onClick={e=>e.stopPropagation()}><div className="modalhead"><div><p className="eyebrow">{modal==='intake'?t('BANK → WAREHOUSE'):t('ARRAB OPERATIONS')}</p><h2>{modal==='intake'?t('Receive devices'):modal==='action'?t('Record movement'):t(editRep?'Edit representative':({reps:'Add representative',regions:'Add region',banks:'Add bank',warehouses:'Add warehouse'} as Record<string,string>)[kind]||'Add representative')}</h2></div><button className="iconbtn" disabled={busy} onClick={()=>setModal('')} aria-label={t("Close dialog")}><X size={21}/></button></div><form onSubmit={e=>{e.preventDefault();if(modal==='settings')save({type:'settings',kind,name,region,code,phone,city,...(editRep?{editId:editRep}:{})});else if(modal==='intake'){if(bulk&&!intakeMatched){setError('Resolve unmatched serials before approving');return;}let parsed;try{parsed=bulk?validateRows(normalizeRows(parseText(rows)),data.devices,bank):[{tid,serial,model}]}catch(err:any){setError(err.message);return};save({type:'intake',rows:parsed,...(bulk?{scans}:{}),bank,warehouse,condition:cond,note,
   ...(data.roleWorkflow&&bulk?{conditions:Object.fromEntries(parsed.map(row=>[row.serial,{...cond,charger:chargerFor(row.serial)}]))}:{})})}else save({type:'action',ids:selected,action,rep,warehouse,serial,condition:cond,note,...(action==='maintenance'&&serviceDue?{dueDate:serviceDue}:{})})}}>
  {error&&<div className="error" role="alert">{translateMessage(error)}</div>}
  {modal==='settings'?<><label>{t("Name")}<input required maxLength={150} value={name} onChange={e=>setName(e.target.value)}/></label>{kind==='reps'&&<><div className="formgrid"><label>{t("Representative code")}<input required maxLength={50} value={code} onChange={e=>setCode(e.target.value)}/></label><label>{t("Phone number")}<input required type="tel" maxLength={30} value={phone} onChange={e=>setPhone(e.target.value)}/></label></div><label>{t("City")}<input required maxLength={100} value={city} onChange={e=>setCity(e.target.value)}/></label><label>{t("Sales region")}<select value={region} onChange={e=>setRegion(e.target.value)}>{data.regions.map(r=><option key={r} value={r}>{t(r)}</option>)}</select></label></>}</>:<>{modal==='intake'?<><div className="tabs"><button type="button" className={!bulk?'selected':''} onClick={()=>setBulk(false)}>{t("Single device")}</button><button type="button" className={bulk?'selected':''} onClick={()=>setBulk(true)}>{t("Bulk intake")}</button></div><div className="formgrid"><label>{t("Issuing bank")}<select value={bank} onChange={e=>setBank(e.target.value)}>{data.banks.map(b=><option key={b} value={b}>{t(b)}</option>)}</select></label>{whField}</div>{bulk?<BulkImport scans={scans} setScans={setScans} text={rows} onChange={value=>{setRows(value);setScans([]);setBulkChargers({});}} devices={data.devices} bank={bank} onReading={setReadingImport}

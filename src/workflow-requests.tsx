@@ -1,7 +1,7 @@
 import {actorDisplay,ActorLabel} from './actor-display';
 import {roleTitle} from './account-permissions';
-import {useId, useState} from 'react';
-import {ArrowLeft, Bell, ChevronRight, ScanBarcode} from 'lucide-react';
+import {useEffect, useId, useRef, useState} from 'react';
+import {ArrowLeft, Bell, ChevronRight, ScanBarcode, X} from 'lucide-react';
 import {t, translateMessage, workspaceLocale} from './i18n';
 import {actions, type CustodyRequest, type Device, type Identity, type State} from './engine';
 import HeaderDropdown from './header-dropdown';
@@ -50,27 +50,47 @@ function Totals({devices}: {devices: Device[]}) {
 
 type Save = (command: any) => Promise<boolean>;
 
-export function NewAllocation({state, busy, save,initialCount=1}: {state: State;busy:boolean;save:Save;initialCount?:number}) {
+export function AllocationRequestDialog({state,busy,save,error,onDismiss}: {
+  state:State; busy:boolean; save:Save; error:string; onDismiss:()=>void;
+}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const titleId=useId();
   const [rep,setRep]=useState('');
   const [bank,setBank]=useState('');
-  const [count,setCount]=useState(String(initialCount));
+  const [count,setCount]=useState('1');
   const [note,setNote]=useState('');
-  return <form onSubmit={async event=>{
-    event.preventDefault();
-    if(await save({type:'requestAllocation',rep,bank,count:Number(count),note})){
-      setRep('');setCount('1');setNote('');
-    }
-  }}>
-    <div className="formgrid">
-      <label>{t('Bank')}<select required value={bank} onChange={e=>setBank(e.target.value)}><option value="">{t('Select…')}</option>{state.banks.map(b=><option value={b} key={b}>{t(b)}</option>)}</select></label>
-      <label>{t('Requested quantity')}<input type="number" required min="1" max="200" step="1" value={count} onChange={e=>setCount(e.target.value)}/></label>
+
+  useEffect(()=>{
+    const element=dialog.current!;
+    element.showModal();
+    return ()=>element.close();
+  },[]);
+
+  return <dialog ref={dialog} className="modal allocation-dialog" aria-labelledby={titleId}
+    onCancel={event=>{event.preventDefault();if(!busy)onDismiss();}}>
+    <div className="modalhead">
+      <h2 id={titleId}>{t('Request devices for a representative')}</h2>
+      <button type="button" className="iconbtn" aria-label={t('Close dialog')} disabled={busy} onClick={onDismiss}><X size={20}/></button>
+    </div>
+    <form onSubmit={event=>{
+      event.preventDefault();
+      if(!busy)void save({type:'requestAllocation',rep,bank,count:Number(count),note});
+    }}>
+      {error&&<p className="error" role="alert">{translateMessage(error)}</p>}
+      <div className="formgrid">
+        <label>{t('Bank')}<select autoFocus required value={bank} onChange={e=>setBank(e.target.value)}><option value="">{t('Select…')}</option>{state.banks.map(b=><option value={b} key={b}>{t(b)}</option>)}</select></label>
+        <label>{t('Requested quantity')}<input type="number" required min="1" max="200" step="1" value={count} onChange={e=>setCount(e.target.value)}/></label>
+      </div>
       <label>{t('Representative')}<select required value={rep} onChange={e=>setRep(e.target.value)}>
         <option value="">{t('Select…')}</option>{state.reps.map(person=><option value={person.id} key={person.id}>{person.name} · {person.code}</option>)}
       </select></label>
-    </div>
-    <label>{t('Note')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
-    <button className="primary" disabled={busy||!rep}>{t('Submit allocation request')}</button>
-  </form>;
+      <label>{t('Note')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
+      <div className="modalfoot">
+        <button type="button" disabled={busy} onClick={onDismiss}>{t('Cancel')}</button>
+        <button type="submit" className="primary" disabled={busy||!rep}>{t(busy?'Saving…':'Submit allocation request')}</button>
+      </div>
+    </form>
+  </dialog>;
 }
 
 function OperationsScan({request,busy,save}: {request:CustodyRequest;busy:boolean;save:Save}) {
