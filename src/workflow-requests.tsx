@@ -1,3 +1,4 @@
+import {roleTitle} from './account-permissions';
 import {useId, useState} from 'react';
 import {ArrowLeft, Bell, ChevronRight, ScanBarcode} from 'lucide-react';
 import {t, translateMessage, workspaceLocale} from './i18n';
@@ -6,7 +7,7 @@ import HeaderDropdown from './header-dropdown';
 import {addScans} from './scanner';
 import RequestPanel, {itemStatus, requestKind} from './requests';
 import {
-  batchTotals, isBankReceipt, isBankRequest, isBankReturn, matchAllocationScans,
+  movementReviewers, visibleNotices, batchTotals, isBankReceipt, isBankRequest, isBankReturn, matchAllocationScans,
   mayCheckAllocation, mayDecideMovement, mayPrepareAllocation, mayReviewAllocation, requestCode, serialKey,
   type NoticeKind,
 } from './workflow-rules';
@@ -27,6 +28,10 @@ function title(request: CustodyRequest) {
   if(isBankReturn(request)) return t('Return to bank');
   const action=actions[request.command.action];
   return request.command.type==='intake'&&action?t('Bank intake')+' · '+t(action):t(action||'Other');
+}
+
+export function reviewerLabel(request:CustodyRequest,state:State){
+  return t('Awaiting approval from')+' '+movementReviewers(request,state).map(role=>t(roleTitle(role))).join(' '+t('or')+' ');
 }
 
 function Totals({devices}: {devices: Device[]}) {
@@ -149,9 +154,10 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
       <span className={'badge approval '+request.status}>{t(a?stages[a.stage]:request.status)}</span>
     </div>
     <div className="request-details-body">
-      <p>{t('Requested by')} {request.actor} · {date(request.at)}{representative&&<> · {t('Representative')} {representative.name} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
+      <p>{t('Requested by')} {t(roleTitle(request.staffRole||request.role))}: {request.actor} · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi> · {date(request.at)}{representative&&<> · {t('Representative')} {representative.name} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
+      {state.roleWorkflow&&!a&&request.status==='pending'&&<p>{reviewerLabel(request,state)}</p>}
       {request.command.note&&<p>{request.command.note}</p>}
-      {request.decision&&<p>{t('Decision by')} {request.decision.actor} · {date(request.decision.at)}{decisionReason&&<> · {t(decisionReason)}</>}</p>}
+      {request.decision&&<p>{t('Decision by')} {t(roleTitle(request.decision.staffRole||request.decision.role))}: {request.decision.actor} · {t('Account code')}: <bdi>{request.decision.actorCode||'—'}</bdi> · {date(request.decision.at)}{decisionReason&&<> · {t(decisionReason)}</>}</p>}
       {isBankReceipt(request)&&request.status==='approved'&&request.decision&&<p>{t('Bank receipt date')} {date(request.decision.at)}</p>}
       <Totals devices={request.changes.map(change=>change.after)}/>
       {staged&&request.changes.length>0&&<div className="tablewrap"><table>
@@ -189,7 +195,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
       </div>}
       {showOps&&<OperationsScan key={request.id+'/'+a?.history.length} request={request} busy={busy} save={save}/>}
       {a&&<details><summary>{t('Request history')}</summary><ul>{a.history.map((entry,index)=>
-        <li key={index}>{t(stages[entry.stage])} · {entry.actor} · {date(entry.at)}{entry.reason&&<> · {entry.reason}</>}</li>)}</ul></details>}
+        <li key={index}>{t(stages[entry.stage])} · {t(roleTitle(entry.staffRole||entry.role))}: {entry.actor} · {t('Account code')}: {entry.actorCode||'—'} · {date(entry.at)}{entry.reason&&<> · {entry.reason}</>}</li>)}</ul></details>}
     </div>
   </section>;
 }
@@ -222,7 +228,7 @@ export default function WorkflowRequests({state,identity,requests,filter,statusC
         return <tr key={request.id} className={'approval-row '+request.status}>
           <td><button className="textbutton mono" onClick={()=>select(request.id)}><b dir="ltr">{requestCode(request)}</b><ChevronRight size={16}/></button></td>
           <td>{title(request)}</td><td>{request.allocation?.count??totals.devices}</td><td>{totals.chargers}</td>
-          <td>{request.actor}</td><td>{t(request.allocation?stages[request.allocation.stage]:request.status)}</td><td>{date(request.at)}</td>
+          <td>{t(roleTitle(request.staffRole||request.role))}: {request.actor} · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi></td><td>{t(request.allocation?stages[request.allocation.stage]:request.status)}</td><td>{date(request.at)}</td>
         </tr>;
       })}</tbody>
     </table></div>
@@ -236,7 +242,7 @@ const labels:Record<NoticeKind,string>={
   allocationReview:'Allocation request awaiting Finance approval',allocationPreparing:'Finance approved allocation preparation',
   allocationDeclined:'Finance declined the allocation request',allocationReady:'Allocation ready for Operations review',
   allocationRevision:'Operations returned the allocation for review',allocationApproved:'Operations approved the allocation',
-  movementReview:'Movement awaiting Operations approval',
+  movementReview:'Movement awaiting Finance approval',movementApproved:'Movement approved',movementRejected:'Movement rejected',
 };
 
 export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRequests,seenLegacy=[]}: {
@@ -246,9 +252,9 @@ export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRe
 }) {
   const requests=new Map((state.requests||[]).map(request=>[request.id,request]));
   const entries=legacyRequests?legacyRequests.map(request=>({
-    id:request.id,noticeId:'',at:request.at,request,kind:undefined,unread:!seenLegacy.includes(request.id),
-  })):(state.notices||[]).map(notice=>({
-    id:notice.id,noticeId:notice.id,at:notice.at,request:requests.get(notice.requestId),kind:notice.kind,
+    id:request.id,noticeId:'',at:request.at,request,kind:undefined,reason:'',deviceCount:undefined,unread:!seenLegacy.includes(request.id),
+  })):(identity?visibleNotices(state,identity):[]).map(notice=>({
+    id:notice.id,noticeId:notice.id,at:notice.at,request:requests.get(notice.requestId),kind:notice.kind,reason:notice.reason,deviceCount:notice.deviceCount,
     unread:!notice.readBy?.includes(identity?.id),
   }));
   entries.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
@@ -260,7 +266,7 @@ export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRe
       {!entries.length&&<p>{t('No notifications')}</p>}
       {entries.map(entry=>{
         const request=entry.request;
-        const count=request?.allocation?.count??request?.changes.length;
+        const count=entry.deviceCount??request?.allocation?.count??request?.changes.length;
         const totals=['bankReceived','bankReturned'].includes(entry.kind)?batchTotals(request?.changes.map(change=>change.after)||[]):null;
         return <button type="button" disabled={busy||!request} key={entry.id}
           className={'notification-row'+(entry.unread?' unread':'')}
@@ -269,7 +275,8 @@ export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRe
             <strong>{request?.allocation?t('Allocation to representative'):request?title(request):t('Request')}</strong>
             {count!==undefined&&<span className="notification-count">{t('Devices')} <b>{count}</b></span>}
           </span>
-          <span>{entry.kind?t(labels[entry.kind]):t('Pending approval')}</span>
+          <span>{request&&['bankReview','financeReview','movementReview'].includes(entry.kind)?(request.status==='pending'?reviewerLabel(request,state):t(request.status)):entry.kind?t(labels[entry.kind]):t('Pending approval')}</span>
+          {(entry.reason||entry.kind==='allocationDeclined'&&request?.decision?.reason)&&<small>{t('Decision reason')} · {entry.reason||request.decision.reason}</small>}
           <small>{request&&<b dir="ltr">{requestCode(request)}</b>} <time dateTime={entry.at}>{date(entry.at)}</time></small>
           {totals&&<small>{t('Chargers')} {totals.chargers} · {totals.groups.map(row=>t(row.bank)+' · '+row.model+' × '+row.devices).join('، ')}</small>}
         </button>;

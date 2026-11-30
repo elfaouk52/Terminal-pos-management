@@ -1,3 +1,4 @@
+import {roleTitle} from './account-permissions';
 import {t,workspaceLocale} from './i18n';
 import React,{useState} from 'react';
 import {CustodyRequest,Device,Event,Identity,State,actions} from './engine';
@@ -59,10 +60,10 @@ export default function RequestPanel({requests,state,filter='all',identity,busy,
  {rows.map(({r,c,key,status})=>{const decision=c.decision??r.decision;return <article className={'requestcard approval '+status} key={key}>
  {status==='pending'&&canDecide(r,identity,state)&&<label><input type="checkbox" disabled={busy} checked={selected.includes(key)} onChange={e=>setSelected(e.target.checked?[...selected,key]:selected.filter(id=>id!==key))}/> {t("Select")} {c.after.tid}</label>}
  <h3>{r.command.type==='intake'?(r.command.action?t('Bank intake')+' · '+t(actions[r.command.action]||''):t('Bank intake')):t(actions[r.command.action]||'')} · {t(status)}</h3>
- <p>{t("Requested by")} {r.actor} · {r.actorCode||t('Code not recorded')} · {fmt(r.at)}</p>
+ <p>{t("Requested by")} {t(roleTitle(r.staffRole||r.role))}: {r.actor} · {t('Account code')}: {r.actorCode||t('Code not recorded')} · {fmt(r.at)}</p>
  <button className="textbutton" onClick={()=>viewDevice(c.after.id)}>{c.after.tid}</button> · {c.before?location(c.before):t('New intake')} → {location(c.after)}
  <small>{t("Serial:")} {c.after.serial} {t("· Screen:")} {t(c.after.condition.screen)} {t("· Charger:")} {c.after.condition.charger?t('Included'):t('Missing')}</small><p>{r.command.note}</p>
- {status==='pending'&&<span className="pendingmark">{t("● Awaiting Finance or Operations approval — confirmed custody unchanged")}</span>}
- {decision&&<p>{t("Decision:")} {decision.actor} · {decision.actorCode||t('Code not recorded')} · {t(decision.role)} · {fmt(decision.at)}<br/>{decision.reason}</p>}
+ {status==='pending'&&!state?.roleWorkflow&&<span className="pendingmark">{t("● Awaiting Finance or Operations approval — confirmed custody unchanged")}</span>}
+ {decision&&<p>{t("Decision:")} {t(roleTitle(decision.staffRole||decision.role))}: {decision.actor} · {t('Account code')}: {decision.actorCode||t('Code not recorded')} · {t(decision.role)} · {fmt(decision.at)}<br/>{decision.reason}</p>}
  </article>})}{!rows.length&&<div className="empty">{t("No requests in this status")}</div>}</div>
 }

@@ -15,7 +15,7 @@ export const isBankRequest = (request: CustodyRequest) => isBankReceipt(request)
 
 export type NoticeKind = 'bankReview' | 'bankReceived' | 'bankReturned' | 'financeReview' |
   'allocationReview' | 'allocationPreparing' | 'allocationDeclined' | 'allocationReady' |
-  'allocationRevision' | 'allocationApproved' | 'movementReview';
+  'allocationRevision' | 'allocationApproved' | 'movementReview' | 'movementApproved' | 'movementRejected';
 export type WorkflowNotice = {
   id: string;
   requestId: string;
@@ -23,11 +23,21 @@ export type WorkflowNotice = {
   at: string;
   roles: ManagerRole[];
   readBy?: string[];
+  reason?: string;
+  deviceCount?: number;
 };
 
 export function visibleNotices(state: State, identity: Identity) {
   if (!canOpenPage(identity,'Approvals')) return [];
-  return (state.notices || []).filter(notice => identity.role==='Owner'||(identity.role&&notice.roles.includes(identity.role)));
+  const requests=new Map(state.requests?.map(request=>[request.id,request]));
+  return (state.notices||[]).filter(notice=>{
+    if(identity.role==='Owner')return true;
+    const request=requests.get(notice.requestId);
+    const review=['financeReview','bankReview','movementReview'].includes(notice.kind);
+    if(review&&request&&state.roleWorkflow)
+      return identity.id!==request.actorId&&movementReviewers(request,state).includes(identity.role);
+    return notice.roles.includes(identity.role);
+  });
 }
 
 export function directServiceMovement(state:Pick<State,'roleWorkflow'>,identity:Identity|null|undefined,action:string) {
@@ -40,28 +50,22 @@ export function movementAllowed(state: State, identity: Identity | null | undefi
   if (action === 'intake' || action === 'terminate') return isFinance(identity.role) && permitted(identity,action==='intake'?'receive':'bankReturn');
   if (!permitted(identity,'movement')) return false;
   if (['maintenance','repair','repairFailed'].includes(action)) return directServiceMovement(state,identity,action);
-  if (action === 'assign') return false;
+  if (action === 'assign') return isFinance(identity.role);
   if (action === 'archive' || action === 'restore') return identity.role === 'Owner';
   return identity.role === 'OperationsManagers' || isFinance(identity.role);
 }
 
-export function movementReviewer(request: CustodyRequest, state: Pick<State,'roleWorkflow'>): ManagerRole | null {
-  if (!state.roleWorkflow) return null;
-  if ((request.flow === 'bank' || isBankRequest(request)) && request.role === 'FinanceLead') return 'FinanceOfficer';
-  if (request.flow === 'bank' || isBankRequest(request) || request.role === 'FinanceOfficer') return 'FinanceLead';
-  if (request.role === 'FinanceLead') return 'OperationsManagers';
-  return 'FinanceLead';
+export function movementReviewers(request: CustodyRequest, state: Pick<State,'roleWorkflow'>): ManagerRole[] {
+  if (!state.roleWorkflow) return ['FinanceManagers','OperationsManagers'];
+  if (request.role==='FinanceLead') return ['FinanceOfficer'];
+  if (request.role==='FinanceOfficer') return ['FinanceLead'];
+  if (request.role==='OperationsManagers'||isBankRequest(request)) return [...financeRoles];
+  return request.flow?['FinanceLead']:['OperationsManagers',...financeRoles];
 }
 
 export function mayDecideMovement(request: CustodyRequest, identity: Identity | null | undefined, state: Pick<State,'roleWorkflow'>) {
-  if (!canProcessRequest(identity,'review') || !identity?.id || !identity.role || identity.id === request.actorId || request.status !== 'pending' || request.allocation) return false;
-  // Requests already queued before activation still need an independent decision.
-  if (state.roleWorkflow && !request.flow) {
-    if (isBankRequest(request)) return isFinance(identity.role);
-    return identity.role==='OperationsManagers'||isFinance(identity.role);
-  }
-  const reviewer = movementReviewer(request, state);
-  return reviewer ? identity.role === reviewer : ['FinanceManagers', 'OperationsManagers'].includes(identity.role);
+  return canProcessRequest(identity,'review') && !!identity?.id && identity.id!==request.actorId &&
+    request.status==='pending' && !request.allocation && movementReviewers(request,state).includes(identity.role);
 }
 
 export function mayPrepareAllocation(request: CustodyRequest, identity: Identity | null | undefined) {

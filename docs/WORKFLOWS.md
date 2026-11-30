@@ -12,15 +12,21 @@ are available as soon as a supported role is assigned, subject to its page and
 action permissions. A request that needs an approver still requires an eligible
 account. Existing records remain in the workspace.
 
-## Bank batches
+## Bank batches and movement approvals
 
-1. Either Finance user uploads the receipt file and scans its serials. Missing, repeated or unexpected serials block a bulk receipt.
-2. The prepared request goes directly to Operations for final acceptance.
-   Operations scans the assigned serials or explicitly accepts without scanning
-   all serials and enters a reason. The decision and reason are recorded.
-3. The super admin selects individual permissions within each role from Settings.
-   Existing allocations already awaiting a second Finance decision can still be
-   processed from Approvals.
+Either Finance officer can initiate a bank receipt or return. The other Finance
+officer decides the whole batch. Operations receives an informational notice after approval.
+The same independent Finance review applies to a Finance-initiated representative
+handover, warehouse return or condition update.
+
+Either Finance officer may decide an Operations warehouse return or condition update.
+Operations receives the decision, including the reason for a rejection. Custody
+changes on approval. A condition update preserves the custodian.
+
+Operations requests devices by bank, quantity and representative. Either Finance
+officer can accept the request and prepare the serials. Operations then verifies
+the allocation or explicitly accepts it with a recorded reason. Older allocations
+already awaiting a second Finance decision remain actionable.
 
 ## Maintenance custody
 

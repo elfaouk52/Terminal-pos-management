@@ -40,3 +40,8 @@ export function canOpenPage(identity:{allowedPages?:WorkspacePage[]}|null|undefi
 export function canProcessRequest(identity:{allowedPages?:WorkspacePage[];permissions?:Permission[]}|null|undefined,action:'prepare'|'review'){
   return canOpenPage(identity,'Approvals') && (action==='review'||canOpenPage(identity,'Assign')) && permitted(identity,action);
 }
+
+export function roleTitle(role:string){
+  if(isStaffRole(role))return staffTitles[role];
+  return role==='Owner'?'Super admin':role==='OperationsManagers'?'Operations team':role;
+}

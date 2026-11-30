@@ -1,5 +1,5 @@
 import {isFinance, isBankReceipt, isBankRequest, isBankReturn, matchAllocationScans, mayDecideMovement,
- directServiceMovement, mayCheckAllocation, mayPrepareAllocation, mayReviewAllocation, movementAllowed, movementReviewer, serialKey, visibleNotices,
+ directServiceMovement, mayCheckAllocation, mayPrepareAllocation, mayReviewAllocation, movementAllowed, movementReviewers, serialKey, visibleNotices,
  type NoticeKind, type WorkflowNotice} from './workflow-rules';
 import {validateRepresentative} from './representative-import-data';
 export type Condition={charger:boolean;screen:string;damage:string};
@@ -11,16 +11,16 @@ export type Device={service?:ServiceRecord;id:string;tid:string;serial:string;mo
 export type Rep={id:string;name:string;region:string;code?:string;phone?:string;city?:string};
 export type ManagerRole='DeviceManagers'|'OperationsManagers'|'FinanceManagers'|'FinanceLead'|'FinanceOfficer'|'Owner';
 import {permitted,commandPermission,type Permission,type WorkspacePage} from './account-permissions';
-export type Identity={allowedPages?:WorkspacePage[];permissions?:Permission[];id:string;name:string;code?:string;role:ManagerRole|null;canEdit?:boolean};
+export type Identity={staffRole?:string;allowedPages?:WorkspacePage[];permissions?:Permission[];id:string;name:string;code?:string;role:ManagerRole|null;canEdit?:boolean};
 export type Approval={status:'pending'|'approved';requestedBy:string;requestedRole:ManagerRole;approvedBy?:string;approvedName?:string;approvedAt?:string;approvedRole?:ManagerRole};
-export type Event={id:string;batch:string;at:string;actor:string;action:string;device:string;tid:string;note:string;before:Device|null;after:Device;approval?:Approval;relatedEvent?:string;requestId?:string;phase?:'requested'|'approved'|'rejected';actorId?:string;actorCode?:string;actorRole?:ManagerRole;repBefore?:Rep;repAfter?:Rep};
+export type Event={id:string;batch:string;at:string;actor:string;action:string;device:string;tid:string;note:string;before:Device|null;after:Device;approval?:Approval;relatedEvent?:string;requestId?:string;phase?:'requested'|'approved'|'rejected';actorId?:string;actorCode?:string;actorRole?:ManagerRole;staffRole?:string;repBefore?:Rep;repAfter?:Rep};
 export type DecisionStatus='pending'|'approved'|'rejected';
-export type Decision={actorId:string;actorCode?:string;actor:string;role:ManagerRole;at:string;reason:string};
+export type Decision={staffRole?:string;actorId:string;actorCode?:string;actor:string;role:ManagerRole;at:string;reason:string};
 export type Change={before:Device|null;after:Device;status?:DecisionStatus;decision?:Decision};
 export type AllocationStage='requested'|'preparing'|'financeCheck'|'operations'|'revision'|'completed'|'rejected';
 export type Allocation={rep:string;bank?:string;reviewRole?:ManagerRole;count:number;stage:AllocationStage;preparedBy?:string;
  commands?:any[];history:(Decision&{stage:AllocationStage})[]};
-export type CustodyRequest={id:string;code?:string;flow?:'bank'|'movement';allocation?:Allocation;at:string;actor:string;actorId:string;actorCode?:string;role:ManagerRole;status:DecisionStatus|'mixed';command:any;changes:Change[];decision?:Decision};
+export type CustodyRequest={staffRole?:string;id:string;code?:string;flow?:'bank'|'movement';allocation?:Allocation;at:string;actor:string;actorId:string;actorCode?:string;role:ManagerRole;status:DecisionStatus|'mixed';command:any;changes:Change[];decision?:Decision};
 export type State={devices:Device[];events:Event[];reps:Rep[];regions:string[];banks:string[];warehouses:string[];requests?:CustodyRequest[];roleWorkflow?:boolean;requestSequence?:number;notices?:WorkflowNotice[]};
 export const emptyState=():State=>({devices:[],events:[],reps:[],regions:['Central','Western','Eastern','Southern','Northern'],banks:['SNB','Al Rajhi'],warehouses:['Main warehouse']});
 export const labels:Record<string,string>={warehouse:'In warehouse',assigned:'With representative',maintenance:'Under maintenance',terminated:'Terminated'};
@@ -149,7 +149,7 @@ function commandData(c:any){
 function audit(s:State,r:CustodyRequest,phase:'requested'|'approved'|'rejected',identity:Identity&{role:ManagerRole},reason:string){
  const at=new Date().toISOString();
  for(const change of r.changes){
-  s.events.unshift({id:crypto.randomUUID(),batch:r.id,requestId:r.id,at,actor:identity.name,actorId:identity.id,actorCode:identity.code||identity.id,actorRole:identity.role,
+  s.events.unshift({id:crypto.randomUUID(),batch:r.id,requestId:r.id,at,actor:identity.name,actorId:identity.id,actorCode:identity.code||identity.id,actorRole:identity.role,staffRole:identity.staffRole,
    action:`${phase}: ${r.command.type==='intake'?(r.command.action?'Bank intake + '+actions[r.command.action]:'Bank intake'):actions[r.command.action]}`,phase,device:change.after.id,tid:change.after.tid,
    note:reason,before:structuredClone(change.before),after:structuredClone(phase==='approved'?s.devices.find(d=>d.id===change.after.id)!:change.after)});
  }
@@ -161,15 +161,15 @@ function identifyRequest(s:State, identity:Manager) {
  const number=(s.requestSequence||0)+1;
  s.requestSequence=number;
  return {id:crypto.randomUUID(),code:'REQ'+number,at:new Date().toISOString(),
-  actor:identity.name,actorId:identity.id,actorCode:identity.code||identity.id,role:identity.role,status:'pending' as const};
+  actor:identity.name,actorId:identity.id,actorCode:identity.code||identity.id,staffRole:identity.staffRole,role:identity.role,status:'pending' as const};
 }
 
-function notice(s:State, request:CustodyRequest, kind:NoticeKind, roles:ManagerRole[]) {
- (s.notices??=[]).unshift({id:crypto.randomUUID(),requestId:request.id,kind,roles,at:new Date().toISOString()});
+function notice(s:State, request:CustodyRequest, kind:NoticeKind, roles:ManagerRole[],details:{reason?:string;deviceCount?:number}={}) {
+ (s.notices??=[]).unshift({id:crypto.randomUUID(),requestId:request.id,kind,roles,...details,at:new Date().toISOString()});
 }
 
 function decisionBy(identity:Manager, reason:string):Decision {
- return {actorId:identity.id,actorCode:identity.code||identity.id,actor:identity.name,role:identity.role,at:new Date().toISOString(),reason};
+ return {staffRole:identity.staffRole,actorId:identity.id,actorCode:identity.code||identity.id,actor:identity.name,role:identity.role,at:new Date().toISOString(),reason};
 }
 
 function reserveChanges(s:State, changes:Change[], except?:string) {
@@ -242,6 +242,8 @@ function decideMovement(s:State,c:any,identity:Manager) {
  if(selected.length===r.changes.length)r.decision=decision;
  audit(s,{...r,changes:selected},status,identity,reason||(status==='approved'?'Approved':'Rejected'));
  if((r.flow==='bank'||s.roleWorkflow&&isBankRequest(r))&&status==='approved')notice(s,r,isBankReceipt(r)?'bankReceived':'bankReturned',['OperationsManagers']);
+ else if(s.roleWorkflow&&!isBankRequest(r)&&(r.role==='OperationsManagers'||status==='approved'))
+  notice(s,r,status==='approved'?'movementApproved':'movementRejected',['OperationsManagers'],{reason,deviceCount:selected.length});
  return s;
 }
 
@@ -273,7 +275,7 @@ function allocationCommand(s:State,c:any,identity:Manager) {
   }else{
    a.preparedBy=identity.id;step('preparing');
   }
-  if(c.type==='rejectAllocationRequest'||!a.bank)notice(s,r,c.type==='openAllocation'?'allocationPreparing':'allocationDeclined',[r.role]);
+  notice(s,r,c.type==='openAllocation'?'allocationPreparing':'allocationDeclined',[r.role],{reason});
   return s;
  }
  if(c.type==='submitAllocation'){
@@ -363,7 +365,7 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
   must(authorized,'Editing requires an authorized account');
   const next=execute(source,c,identity!.name);
   for(const event of next.events.slice(0,next.events.length-source.events.length)){
-   event.actorId=identity!.id;event.actorCode=identity!.code||identity!.id;if(manager)event.actorRole=identity.role;
+   event.actorId=identity!.id;event.actorCode=identity!.code||identity!.id;if(manager){event.actorRole=identity.role;event.staffRole=identity.staffRole;}
   }
   return next;
  }
@@ -421,8 +423,8 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
  if(s.roleWorkflow){
   request.flow=isBankReceipt(request)||isBankReturn(request)?'bank':'movement';
   if(isBankReturn(request))must(new Set(changes.map(ch=>ch.after.bank)).size===1,'Select devices from the same bank');
-  const reviewer=movementReviewer(request,s);
-  if(reviewer)notice(s,request,request.flow==='bank'?'bankReview':reviewer==='FinanceLead'?'financeReview':'movementReview',[reviewer]);
+  const reviewers=movementReviewers(request,s);
+  notice(s,request,request.flow==='bank'?'bankReview':'financeReview',reviewers);
  }
  s.requests.unshift(request);
  audit(s,request,'requested',identity,str(command.note||'',1500));

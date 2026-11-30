@@ -1,3 +1,4 @@
+import {roleTitle} from './account-permissions';
 import React, {useState} from 'react';
 import {ArrowLeftRight, Clock, Download, Search} from 'lucide-react';
 import {t, workspaceLocale} from './i18n';
@@ -82,7 +83,7 @@ export default function MovementRegister({state,index,focus,change,location,open
             {approvalView(event)}
           </div>
           <time dateTime={event.at}>{new Date(event.at).toLocaleString(workspaceLocale(),{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'})}
-            <small>{event.actor} · {event.actorCode||t('Code not recorded')}</small></time>
+            <small>{event.actorRole&&t(roleTitle(event.staffRole||event.actorRole))+': '}{event.actor} · {t('Account code')}: {event.actorCode||t('Code not recorded')}</small></time>
         </div>;
       })}
       {!rows.length&&<div className="empty"><Clock size={32}/><h3>{t(ready?'No matching movements':'Choose both dates to analyze this period')}</h3></div>}
