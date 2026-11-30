@@ -78,7 +78,7 @@ test('bank return rejection leaves the devices untouched and approval preserves 
 function reviewedAllocation(){
   let s=stock();
   const movement={type:'action',action:'assign',ids:s.devices.map(device=>device.id),rep:rep.id,condition:good,note:'Handover'};
-  assert.throws(()=>act(s,movement,officer),/role cannot/);
+  assert.throws(()=>act(s,movement,operations),/role cannot/);
   s=act(s,{type:'requestAllocation',rep:rep.id,count:2,bank:'SNB'},operations);
   const requestId=current(s).id;
   const open={type:'openAllocation',requestId};
@@ -278,4 +278,31 @@ for(const action of ['warehouse','terminate'] as const){
     assert.equal(movement.before?.rep,rep.id);
     assert.equal(movement.after?.rep,'');
   });
+}
+
+for(const [sender,peer] of [[lead,officer],[officer,lead]]){
+ test(sender.role+' hands over warehouse stock only after peer approval',()=>{
+  const inventory=stock(),id=inventory.devices[0].id;
+  const pending=act(inventory,{type:'action',action:'assign',rep:rep.id,ids:[id],condition:good,note:'Delivery'},sender);
+  const request=current(pending);
+  assert.equal(pending.devices[0].status,'warehouse');
+  assert.equal(visibleNotices(pending,peer)[0].requestId,request.id);
+  assert.ok(!visibleNotices(pending,sender).some(entry=>entry.requestId===request.id));
+  assert.throws(()=>approve(pending,sender),/own request/);
+  assert.throws(()=>approve(pending,operations),/designated approver/);
+  const confirmed=approve(pending,peer);
+  assert.equal(confirmed.devices[0].rep,rep.id);
+  assert.equal(visibleNotices(confirmed,operations)[0].kind,'movementApproved');
+  const returns=act(confirmed,{type:'action',action:'warehouse',ids:[id],warehouse:'Main warehouse',condition:good,note:'Collected'},operations);
+  for(const reviewer of [lead,officer]){
+   assert.ok(visibleNotices(returns,reviewer).some(n=>n.requestId===current(returns).id));
+   const declined=reject(returns,reviewer);
+   assert.equal(declined.devices[0].rep,rep.id);
+   assert.equal(visibleNotices(declined,operations2)[0].reason,'Discrepancy');
+   const returned=approve(returns,reviewer);
+   assert.equal(returned.devices[0].rep,'');
+   assert.equal(returned.devices[0].warehouse,'Main warehouse');
+   assert.equal(visibleNotices(returned,operations2)[0].kind,'movementApproved');
+  }
+ });
 }

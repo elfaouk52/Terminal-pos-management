@@ -1,3 +1,4 @@
+import {ActorLabel} from './actor-display';
 import {currentCondition,serviceOrigin} from './engine';
 import {setLanguage,t,translateMessage,workspaceLocale} from './i18n';
 'use client';
@@ -20,7 +21,7 @@ import RepresentativeImport from './representative-import';
 import ReviewNotification,{ReviewEmail} from './review-notification';
 import {requestStatus} from './requests';
 import WorkflowRequests,{NewAllocation,Notifications,RejectedBankIntakes} from './workflow-requests';
-import {directServiceMovement,isFinance,mayPrepareAllocation,movementAllowed,requestCode} from './workflow-rules';
+import {directServiceMovement,isFinance,mayPrepareAllocation,movementAllowed,visibleNotices,requestCode} from './workflow-rules';
 import {reconcile} from './serial-reconciliation';
 import BulkImport from './bulk-import';
 import {parseText,normalizeRows,validateRows} from './import';
@@ -43,7 +44,6 @@ export default function Dashboard(){
  const [demoRole,setDemoRole]=useState<StaffRole>('FinanceLead');
  const [openRequest,setOpenRequest]=useState('');
  const [preparing,setPreparing]=useState('');
- const [scanAction,setScanAction]=useState('');
  const [showAllocationForm,setShowAllocationForm]=useState(false);
  const [unread,setUnread]=useState(0);
  const [seenLegacy,setSeenLegacy]=useState<string[]>([]);
@@ -54,7 +54,7 @@ export default function Dashboard(){
  const [movementRoute,setMovementRoute]=useState(0);
  const [requestKindFilter,setRequestKindFilter]=useState('all');
  const [requestFilter,setRequestFilter]=useState('pending'),[editRep,setEditRep]=useState('');
- const actingIdentity:Identity|null=demo?{id:'demo-'+demoRole,name:t(staffTitles[demoRole]),role:demoRole==='FinanceLead'||demoRole==='FinanceOfficer'?demoRole:'OperationsManagers',canEdit:true}:identity;
+ const actingIdentity:Identity|null=demo?{id:'demo-'+demoRole,name:'Demo user',staffRole:demoRole,code:'DEMO-'+String(Object.keys(staffTitles).indexOf(demoRole)+1),role:demoRole==='FinanceLead'||demoRole==='FinanceOfficer'?demoRole:'OperationsManagers',canEdit:true}:identity;
  const canView=(destination:string)=>canOpenPage(actingIdentity,destination);
  const page=canView(requestedPage)?requestedPage:workspacePages.find(canView)??'Workspace settings';
  const canRequestAllocation=permitted(actingIdentity,'request')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers';
@@ -63,7 +63,7 @@ export default function Dashboard(){
  const canManageSettings=actingIdentity?.role==='Owner';
  const canManageReps=canManageSettings||(permitted(actingIdentity,'representatives')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers');
  const scanActions=scanMovementActions
-  .filter(action=>movementAllowed(data,actingIdentity,action));
+  .filter(action=>(action!=='repairFailed'||page!=='Assign')&&movementAllowed(data,actingIdentity,action));
  const allocation=data.requests?.find(request=>request.id===preparing);
  const [code,setCode]=useState(''),[phone,setPhone]=useState(''),[city,setCity]=useState('');
  const [serviceDue,setServiceDue]=useState('');
@@ -183,8 +183,8 @@ export default function Dashboard(){
   if(changed.size>inventoryPageSize){setError('Select up to 200 devices per batch');return;}
   setSelected([...changed]);
  }
- function openScanner(movement=''){
-  setScanAction(movement);setError('');setModal('scanAssign');
+ function openScanner(){
+  setError('');setModal('scanAssign');
  }
  function openIntake(){if(!canIntake){setError('A device manager or operations manager is required.');return;}setTid('');setSerial('');setRows('');setScans([]);setBulkChargers({});setNote('');setCond(defaultCondition);setBulk(false);setError('');setModal('intake')}
  function movementOptions(ids:string[]){
@@ -206,14 +206,14 @@ export default function Dashboard(){
  const whField=<label>{t("Receiving warehouse")}<select value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{data.warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}</select></label>;
  let intakeMatched=false;
  if(bulk&&rows.trim())try{intakeMatched=reconcile(normalizeRows(parseText(rows)).map(row=>row.serial),scans).matched;}catch{}
- const selectedAction=page==='Trash'?'restore':preferredAction||(actingIdentity?.role==='FinanceOfficer'?'terminate':'assign');
+ const selectedAction=page==='Trash'?'restore':preferredAction||'assign';
  return <><WorkspaceShell page={page} mobile={mobile} toggleMenu={()=>setMobile(!mobile)} navigate={navigate} canView={canView}
   queue={myQueue.length} overdue={stock.overdue}
   onBack={page==='Settings'?()=>setPage(previousWorkspacePage.current):undefined}
   account={(demo||identity)&&<>
-   {actingIdentity&&<div className="signed-in-user"><strong dir="auto">{actingIdentity.name}</strong>{actingIdentity.code&&<small dir="ltr">{actingIdentity.code}</small>}</div>}
+   {actingIdentity&&<div className="signed-in-user"><strong dir="auto"><ActorLabel record={{actor:actingIdentity.name,actorId:actingIdentity.id,staffRole:actingIdentity.staffRole,role:actingIdentity.role}}/></strong>{actingIdentity.code&&<small>{t('Account code')}: <bdi>{actingIdentity.code}</bdi></small>}</div>}
    {canView('Approvals')&&<Notifications state={data} identity={actingIdentity} busy={busy}
-    unread={data.roleWorkflow?(demo?(data.notices||[]).filter(notice=>!notice.readBy?.includes(actingIdentity?.id)).length:unread):
+    unread={data.roleWorkflow?(demo?visibleNotices(data,actingIdentity).filter(notice=>!notice.readBy?.includes(actingIdentity?.id)).length:unread):
      myQueue.filter(request=>!seenLegacy.includes(request.id)).length}
     legacyRequests={data.roleWorkflow?undefined:myQueue} seenLegacy={seenLegacy} onOpen={refreshWorkflow}
     onRead={async (noticeId,requestId)=>{
@@ -233,11 +233,7 @@ export default function Dashboard(){
    {page==='Assign'&&canRequestAllocation&&!preparing&&<button className="primary" onClick={()=>setShowAllocationForm(value=>!value)}>
     <Plus size={17}/>{t('Request allocation')}</button>}
    {['Assign','Terminals','Maintenance'].includes(page)&&!preparing&&scanActions.length>0&&
-    <button onClick={()=>openScanner()}>{t('Scan movement')}</button>}
-   {['Assign','Maintenance'].includes(page)&&!preparing&&['maintenance','repair','warehouse'].filter(key=>scanActions.includes(key))
-    .map(key=><button key={key} onClick={()=>openScanner(key)}>{t(actions[key])}</button>)}
-   {['Assign','Terminals'].includes(page)&&!preparing&&scanActions.includes('terminate')&&
-    <button onClick={()=>openScanner('terminate')}>{t('Return to bank')}</button>}
+    <button onClick={()=>openScanner()}>{t(isFinance(actingIdentity?.role)?'Allocate devices':'Assign devices')}</button>}
   </>}>
  {demo?<div className="notice demo"><b>{t("Demo workspace")}</b><select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>setDemoRole(e.target.value as any)}>{Object.entries(staffTitles).map(([value,title])=><option key={value} value={value}>{t(title)}</option>)}</select><span>{t("Sample records only. Changes here are not saved to your company inventory.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);refresh();setSelected([]);setDetail(null)}}>{t("Return to live workspace")}</button></div>:null}
  {error&&!modal&&<div className="error" role="alert">{translateMessage(error)} <button disabled={busy||loading} onClick={()=>demo?setError(''):refresh()}>{t("Refresh")}</button>{error.includes('Sign in')&&<a href="/">{t("Sign in again")}</a>}</div>}{loading&&!demo&&<p className="loading">{t("Loading your cloud workspace…")}</p>}
@@ -266,7 +262,7 @@ export default function Dashboard(){
   canMove={!busy&&movementOptions(matchingSelection).some(([key])=>!preferredAction||key===preferredAction)&&!matchingSelection.some(id=>index.pendingByDevice.has(id))}
   openAction={()=>openAction(matchingSelection,selectedAction)} openDevice={setDetail} openRequest={showRequest} location={location} download={download}/>}
  {page==='Maintenance'&&<Maintenance state={data} canEdit={canMaintain} busy={busy} submit={save} viewDevice={setDetail}/>}
- {modal==='scanAssign'&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label={t("Assign devices")}><div className="modalhead"><h2>{t("Assign devices")}</h2><button disabled={busy} onClick={()=>setModal('')}>{t("Close")}</button></div>{error&&<p role="alert">{translateMessage(error)}</p>}<Scanner mode="assign" state={data} busy={busy} submit={saveForScanner} allowedActions={scanAction?[scanAction]:scanActions} initialAction={scanAction} directMaintenance={canMaintain} handoverForm={canRequestAllocation?(count)=><NewAllocation state={data} busy={busy} save={save} initialCount={count}/>:undefined}/></section></div>}
+ {modal==='scanAssign'&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-label={t("Assign devices")}><div className="modalhead"><h2>{t("Assign devices")}</h2><button disabled={busy} onClick={()=>setModal('')}>{t("Close")}</button></div>{error&&<p role="alert">{translateMessage(error)}</p>}<Scanner mode="assign" state={data} busy={busy} submit={saveForScanner} allowedActions={scanActions} directMaintenance={canMaintain}/></section></div>}
  {page==='Assign'&&!data.roleWorkflow&&<div className="notice"><Package size={18}/><span>{t("Select devices in the table or use Assign devices to scan serials and assign from a warehouse, return custody to a warehouse, or send to / receive from maintenance. A device with a representative must return to a warehouse before assignment to another representative. Confirmed custody changes only after approval by a different finance or operations manager. Pending requests reserve the devices.")}</span></div>}
  {page==='Approvals'&&<section className="panel">
   {!openRequest&&<div className="sectionhead"><div><h2>{t('Manager approvals')}</h2>
@@ -297,7 +293,7 @@ export default function Dashboard(){
  <div className="modalfoot"><button type="button" onClick={()=>setModal('')} disabled={busy}>{t("Cancel")}</button><button className="primary" disabled={busy||readingImport||(modal==='intake'&&bulk&&!intakeMatched)||(!demo&&loading)} type="submit">{busy?t('Saving…'):demo?t('Apply to demo'):modal==='settings'||modal==='action'&&directServiceMovement(data,actingIdentity,action)?t('Save record'):t('Submit for approval')}<CheckCircle2 size={16}/></button></div></form></section></div>}
  {current&&!modal&&<div className="overlay" onClick={()=>setDetail(null)}><section className="drawer" role="dialog" aria-modal="true" aria-label={t("Device detail")} onClick={e=>e.stopPropagation()}><div className="modalhead"><div><p className="eyebrow">{t("DEVICE RECORD")}</p><h2 className="mono">{current.tid}</h2><span className={'badge '+current.status}>{t(labels[current.status])}</span></div><button className="iconbtn" aria-label={t("Close device detail")} onClick={()=>setDetail(null)}><X/></button></div><div className="drawerbody">{!confirmed&&<div className="warningbox">{t("Proposed intake record — not part of confirmed inventory.")}</div>}<div className="devicehero"><TabletSmartphone size={44}/><div><h3>{current.model}</h3><p>{current.bank} · {current.serial}</p></div></div><div className="detailgrid">{[['Current location',location(current)],['Charger',current.condition.charger?'Included':'Missing'],['Screen',current.condition.screen],['Other damage',current.condition.damage||t('None recorded')]].map(([k,v])=><div key={k}><small>{k}</small><b>{v}</b></div>)}</div><h3>{t("Serial history")}</h3><div className="serialhistory">{current.serials.map((s,i)=><span key={i} className="mono">{s}{i===current.serials.length-1&&<em>{t("current")}</em>}</span>)}</div><div className="draweractions">
   {trackedRequest&&<button onClick={()=>showRequest(trackedRequest.id)}>{t('Open request')} <b dir="ltr">{requestCode(trackedRequest)}</b></button>}
-  <button onClick={()=>showActivity({device:current.id})}><History size={16}/>{t('Open device movements')}</button><button disabled={!confirmed||!movementOptions([current.id]).length||latestApproval.get(current.id)==='pending'} className="primary" onClick={()=>openAction([current.id],current.archived?'restore':current.status==='maintenance'?'repair':current.status==='terminated'?'archive':'inspect')}><ArrowLeftRight size={16}/> {t("Record movement")}</button><button onClick={()=>window.print()}><Printer size={16}/> {t("Print record")}</button></div><h3>{t("Device timeline")}</h3>{data.events.filter(e=>e.device===current.id).map(e=><div className={'detailevent '+requestStatus(data,e)} key={e.id}><b>{t(e.action)}</b>{approvalView(e)}<time>{fmt(e.at)}</time><p>{e.note||t('No additional notes')}</p><small>{e.before?location(e.before):t('Bank')} → {location(e.after)}<br/>{e.after.serial} {t("· Charger")} {e.after.condition.charger?t('included'):t('missing')} {t("· Screen")} {t(e.after.condition.screen)}<br/>{e.after.condition.damage} {t("· Recorded by")} {e.actor} · {e.actorCode||t('Code not recorded')}</small></div>)}</div></section></div>}
+  <button onClick={()=>showActivity({device:current.id})}><History size={16}/>{t('Open device movements')}</button><button disabled={!confirmed||!movementOptions([current.id]).length||latestApproval.get(current.id)==='pending'} className="primary" onClick={()=>openAction([current.id],current.archived?'restore':current.status==='maintenance'?'repair':current.status==='terminated'?'archive':'inspect')}><ArrowLeftRight size={16}/> {t("Record movement")}</button><button onClick={()=>window.print()}><Printer size={16}/> {t("Print record")}</button></div><h3>{t("Device timeline")}</h3>{data.events.filter(e=>e.device===current.id).map(e=><div className={'detailevent '+requestStatus(data,e)} key={e.id}><b>{t(e.action)}</b>{approvalView(e)}<time>{fmt(e.at)}</time><p>{e.note||t('No additional notes')}</p><small>{e.before?location(e.before):t('Bank')} → {location(e.after)}<br/>{e.after.serial} {t("· Charger")} {e.after.condition.charger?t('included'):t('missing')} {t("· Screen")} {t(e.after.condition.screen)}<br/>{e.after.condition.damage} {t("· Recorded by")} <ActorLabel record={e}/> · {e.actorCode||t('Code not recorded')}</small></div>)}</div></section></div>}
  </>
 }
 

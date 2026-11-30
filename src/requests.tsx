@@ -1,3 +1,4 @@
+import {actorDisplay,ActorLabel} from './actor-display';
 import {t,workspaceLocale} from './i18n';
 import React,{useState} from 'react';
 import {CustodyRequest,Device,Event,Identity,State,actions} from './engine';
@@ -21,10 +22,12 @@ export function movementRows(s:State,location:(d:Device)=>string,events=s.events
  return [header.map(translate),...events.map(e=>{
   const {request,change}=matchChange(s,e);
   const decision=change?.decision??request?.decision;
+  const actor=actorDisplay(e,translate);
+  const reviewer=decision&&actorDisplay(decision,translate);
   return [e.at,e.tid,translate(e.action),translate(e.phase||(e.repAfter?'profile':'legacy')),
    e.before?.serial,e.after.serial,e.before?location(e.before):translate('Bank'),location(e.after),
-   e.note,e.actor,e.actorId,e.actorRole&&translate(e.actorRole),e.requestId,translate(requestStatus(s,e)),
-   request?.actor,decision?.actor,decision?.role&&translate(decision.role),decision?.at,decision?.reason,
+   e.note,actor.name,e.actorId,actor.role,e.requestId,translate(requestStatus(s,e)),
+   request&&actorDisplay(request,translate).name,reviewer?.name,reviewer?.role,decision?.at,decision?.reason,
    e.repBefore?JSON.stringify(e.repBefore):'',e.repAfter?JSON.stringify(e.repAfter):'',e.actorCode,request?.actorCode,decision?.actorCode];
  })];
 }
@@ -59,10 +62,10 @@ export default function RequestPanel({requests,state,filter='all',identity,busy,
  {rows.map(({r,c,key,status})=>{const decision=c.decision??r.decision;return <article className={'requestcard approval '+status} key={key}>
  {status==='pending'&&canDecide(r,identity,state)&&<label><input type="checkbox" disabled={busy} checked={selected.includes(key)} onChange={e=>setSelected(e.target.checked?[...selected,key]:selected.filter(id=>id!==key))}/> {t("Select")} {c.after.tid}</label>}
  <h3>{r.command.type==='intake'?(r.command.action?t('Bank intake')+' · '+t(actions[r.command.action]||''):t('Bank intake')):t(actions[r.command.action]||'')} · {t(status)}</h3>
- <p>{t("Requested by")} {r.actor} · {r.actorCode||t('Code not recorded')} · {fmt(r.at)}</p>
+ <p>{t("Requested by")} <ActorLabel record={r}/> · {t('Account code')}: {r.actorCode||t('Code not recorded')} · {fmt(r.at)}</p>
  <button className="textbutton" onClick={()=>viewDevice(c.after.id)}>{c.after.tid}</button> · {c.before?location(c.before):t('New intake')} → {location(c.after)}
  <small>{t("Serial:")} {c.after.serial} {t("· Screen:")} {t(c.after.condition.screen)} {t("· Charger:")} {c.after.condition.charger?t('Included'):t('Missing')}</small><p>{r.command.note}</p>
- {status==='pending'&&<span className="pendingmark">{t("● Awaiting Finance or Operations approval — confirmed custody unchanged")}</span>}
- {decision&&<p>{t("Decision:")} {decision.actor} · {decision.actorCode||t('Code not recorded')} · {t(decision.role)} · {fmt(decision.at)}<br/>{decision.reason}</p>}
+ {status==='pending'&&!state?.roleWorkflow&&<span className="pendingmark">{t("● Awaiting Finance or Operations approval — confirmed custody unchanged")}</span>}
+ {decision&&<p>{t("Decision:")} <ActorLabel record={decision}/> · {t('Account code')}: {decision.actorCode||t('Code not recorded')} · {fmt(decision.at)}<br/>{decision.reason}</p>}
  </article>})}{!rows.length&&<div className="empty">{t("No requests in this status")}</div>}</div>
 }

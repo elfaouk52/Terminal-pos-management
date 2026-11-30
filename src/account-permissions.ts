@@ -40,3 +40,14 @@ export function canOpenPage(identity:{allowedPages?:WorkspacePage[]}|null|undefi
 export function canProcessRequest(identity:{allowedPages?:WorkspacePage[];permissions?:Permission[]}|null|undefined,action:'prepare'|'review'){
   return canOpenPage(identity,'Approvals') && (action==='review'||canOpenPage(identity,'Assign')) && permitted(identity,action);
 }
+
+export function roleTitle(role:string){
+  if(isStaffRole(role))return staffTitles[role];
+  switch(role){
+    case 'Owner': return 'Super admin';
+    case 'OperationsManagers': return 'Operations team';
+    case 'DeviceManagers': return 'Device manager';
+    case 'FinanceManagers': return 'Finance manager';
+    default: return role;
+  }
+}

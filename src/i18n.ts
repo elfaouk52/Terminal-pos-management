@@ -6,7 +6,7 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
-  "Request allocation": "طلب تخصيص أجهزة",
+  "Request allocation": "طلب الأجهزة",
   "I accept this allocation without scanning all serials": "أقرّ بقبول التخصيص دون التحقق من جميع السيريالات",
   "Approve without serial verification": "قبول دون التحقق من السيريالات",
   "Reason for skipping serial verification": "سبب تجاوز التحقق من السيريالات",
@@ -174,7 +174,7 @@ const strings:Record<string,string>={
   "Notifications": "الإشعارات",
   "No notifications": "لا توجد إشعارات",
   "Unable to load notifications": "تعذّر تحميل الإشعارات.",
-  "Bank batch awaiting Finance approval": "دفعة بنكية بانتظار اعتماد المسؤول المالي الأول",
+  "Bank batch awaiting Finance approval": "دفعة بنكية بانتظار اعتماد المالية",
   "Bank receipt date": "تاريخ الاستلام",
   "New bank batch received for information": "استلام دفعة جديدة من البنك للعلم",
   "Bank return completed for information": "تم إرجاع دفعة إلى البنك للعلم",
@@ -466,6 +466,13 @@ const strings:Record<string,string>={
   "Resend code": "إعادة إرسال الرمز",
   "The verification code is incorrect.": "رمز التحقق غير صحيح.",
   "The verification code has expired.": "انتهت صلاحية الرمز. اطلب رمزًا جديدًا.",
+  "Awaiting approval from": "بانتظار موافقة",
+  "or": "أو",
+  "Demo user": "مستخدم تجريبي",
+  "Allocate devices": "تخصيص الأجهزة",
+  "Devices": "الأجهزة",
+  "Movement approved": "تمت الموافقة على الحركة",
+  "Movement rejected": "رُفضت الحركة",
   "Email": "البريد الإلكتروني",
   "Role": "الدور",
   "Cancel edit": "إلغاء التعديل",
