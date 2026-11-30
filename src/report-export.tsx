@@ -17,6 +17,17 @@ export async function reportWorkbook(title: string, rows: ReportRows, rightToLef
   return workbook.xlsx.writeBuffer();
 }
 
+export function downloadWorkbook(buffer:Buffer | ArrayBuffer, filename:string){
+  const url = URL.createObjectURL(new Blob([buffer as BlobPart], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function ReportExport({filename, title, count, getRows}: {
   filename: string;
   title: string;
@@ -32,14 +43,7 @@ export default function ReportExport({filename, title, count, getRows}: {
     setFailed(false);
     try {
       const buffer = await reportWorkbook(t(title), getRows(), language === 'ar');
-      const url = URL.createObjectURL(new Blob([buffer as BlobPart], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadWorkbook(buffer,filename);
     } catch {
       setFailed(true);
     } finally {

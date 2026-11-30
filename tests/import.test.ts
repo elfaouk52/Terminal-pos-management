@@ -13,3 +13,25 @@ test('Excel cells preserve text and zero formatting, reject precision loss and f
 test('server reports row and field for missing columns',()=>{assert.throws(()=>applyCommand(emptyState(),{type:'intake',bank:'SNB',warehouse:'Main warehouse',rows:[{tid:'1'}],condition:{charger:true,screen:'Good',damage:''}},'tester'),/Row 1: SERIAL is required/)});
 test('real XLSX upload loads identifiers without losing leading zeros',async()=>{const module=await import('exceljs');const Excel=module.default||module;const {readFile}=await import('node:fs/promises');const w=new Excel.Workbook();const bytes=await readFile(new URL('./fixtures/identifiers.xlsx',import.meta.url));await w.xlsx.load(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength) as any);const matrix:string[][]=[];w.worksheets[0].eachRow(r=>matrix.push([1,2,3].map(c=>cellText(r.getCell(c)))));assert.deepEqual(normalizeRows(matrix),[{tid:'00081112911',serial:'N7B605588960',model:'N910'}])});
 
+
+test('file review reports original row and column, keeps good rows and marks both copies of duplicates',async()=>{
+ const {reviewImport}=await import('../src/import');
+ const {rows,issues}=reviewImport(parseText('TID,Serial,Model\n001,S1,N910\n\n002,S1,\n003,S3,N950\n004,S4,N950'),[{tid:'004',serial:'old'}]);
+ assert.deepEqual(rows.map(v=>v.line),[2,4,5,6]);
+ assert.deepEqual(issues.map(v=>[v.line,v.field]),[[2,'Serial'],[4,'Serial'],[4,'Model'],[6,'TID']]);
+});
+
+test('the downloadable intake template preserves leading zeros when opened and imported',async()=>{
+ const {makeIntakeTemplate}=await import('../src/bulk-import');
+ const {Workbook}=await import('exceljs').then(mod=>mod.default||mod);
+ const book=new Workbook();await book.xlsx.load(await makeIntakeTemplate(true));
+ const ws=book.worksheets[0];
+ assert.equal(ws.getColumn(1).numFmt,'@');
+ assert.equal(ws.getColumn(2).numFmt,'@');
+ const matrix:string[][]=[];ws.eachRow(r=>matrix.push([1,2,3].map(i=>cellText(r.getCell(i)))));
+ assert.deepEqual(normalizeRows(matrix),[{tid:'00001234',serial:'SAMPLE-001',model:'Newland N950'}]);
+});
+
+test('a separator inside a quoted model does not change the input delimiter',()=>{
+ assert.deepEqual(normalizeRows(parseText('0001,S001,"Newland; N910"')),[{tid:'0001',serial:'S001',model:'Newland; N910'}]);
+});

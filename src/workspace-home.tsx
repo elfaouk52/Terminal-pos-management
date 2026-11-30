@@ -1,3 +1,4 @@
+import CustodyAging from './custody-aging';
 import React from 'react';
 import {ArrowDownToLine, ArrowDownUp, ArrowLeftRight, ArrowUpRight, Boxes, ClipboardCheck, History, Warehouse, Wrench} from 'lucide-react';
 import {t, workspaceLocale} from './i18n';
@@ -122,6 +123,7 @@ export default function WorkspaceHome({
         ] as const).map(([label,value,action])=><button key={label} onClick={action}><span>{t(label)}</span><strong>{value}</strong></button>)}
       </div>
     </section>
+    <CustodyAging state={state} open={openDevice}/>
     <section className="panel operations-recent">
       <div className="sectionhead"><h2><History size={19}/>{t('Recent confirmed movements')}</h2><button onClick={register}>{t('Movement register')}</button></div>
       {recent.length===0?<p className="operations-empty operations-section-body">{t('No confirmed movements')}</p>:<div className="tablewrap"><table>

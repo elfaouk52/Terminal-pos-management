@@ -1,7 +1,9 @@
 export type ImportRow={tid:string;serial:string;model:string};
 export function parseText(text:string):string[][]{
  const first=text.replace(/^\uFEFF/,'').split(/\r?\n/).find(x=>x.trim())||'';
- const delimiter=first.includes('\t')?'\t':first.includes(';')?';':first.includes('،')?'،':',';
+ // Ignore separators inside quoted cells, including descriptions in a headerless file.
+ const outsideQuotes=first.replace(/"(?:[^"]|"")*"/g,'');
+ const delimiter=['\t',';', '،', ','].find(char=>outsideQuotes.includes(char))||',';
  const result:string[][]=[];let row:string[]=[],cell='',quoted=false;
  const s=text.replace(/^\uFEFF/,'');
  for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(quoted&&s[i+1]==='"'){cell+='"';i++}else if(quoted||!cell.trim()){quoted=!quoted}else cell+=c;}
@@ -33,4 +35,50 @@ export function cellText(cell:any):string{
  if(typeof v==='string')return v;
  if(v.richText)return v.richText.map((x:any)=>x.text).join('');
  throw Error(`Cell ${cell.address}: use plain text, not formulas, dates or linked values.`);
+}
+
+export type ImportProblem = {line:number; field:string; message:string};
+export function reviewImport(matrix:string[][], devices:{tid:string;serial:string}[]) {
+  const issues:ImportProblem[]=[];
+  const rows:{line:number;row:ImportRow}[]=[];
+  const indexed=matrix.map((cells,i)=>({line:i+1,cells:cells.map(v=>v.trim())})).filter(r=>r.cells.some(Boolean));
+  if(!indexed.length)return {rows,issues};
+  const names=indexed[0].cells.map(v=>v.toLowerCase());
+  const columns=aliases.map(group=>names.findIndex(name=>group.includes(name)));
+  const header=columns.every(i=>i>=0);
+  if(!header&&columns.some(i=>i>=0)){
+    issues.push({line:indexed[0].line,field:'Header',message:'Header must include TID, Serial and Model.'});
+    return {rows,issues};
+  }
+  const records=header?indexed.slice(1):indexed;
+  if(records.length>200){
+    issues.push({line:records[200].line,field:'Batch',message:'Maximum 200 devices per import. Split this file into smaller batches.'});
+    return {rows,issues};
+  }
+  const inventory={tid:new Set(devices.map(d=>d.tid.toLowerCase())),serial:new Set(devices.map(d=>d.serial.toLowerCase()))};
+  const seen={tid:new Map<string,number>(),serial:new Map<string,number>()};
+  for(const {line,cells} of records){
+    const [tid,serial,model]=(header?columns:[0,1,2]).map(i=>cells[i]||'');
+    const row={tid,serial,model};
+    if(!header&&cells.length!==3)issues.push({line,field:'Row',message:'Expected three columns.'});
+    for(const key of ['tid','serial','model'] as const){
+      const field={tid:'TID',serial:'Serial',model:'Model'}[key], value=row[key];
+      let message='';
+      if(!value)message='This field is required.';
+      else if(value.length>150)message='Maximum length is 150 characters.';
+      else if(/[\t\r\n]/.test(value))message='Use a single line.';
+      else if(key!=='model'){
+        const id=value.toLowerCase(), previous=seen[key].get(id);
+        if(previous!==undefined){
+          message='Duplicate in this file.';
+          if(!issues.some(v=>v.line===previous&&v.field===field&&v.message===message))issues.push({line:previous,field,message});
+        }else seen[key].set(id,line);
+        if(inventory[key].has(id))issues.push({line,field,message:'Already in inventory.'});
+      }
+      if(message)issues.push({line,field,message});
+    }
+    rows.push({line,row});
+  }
+  if(!records.length)issues.push({line:indexed[0].line,field:'Batch',message:'Add at least one device.'});
+  return {rows,issues};
 }

@@ -10,13 +10,18 @@ const navGroups:{label:string;items:{name:string;icon:LucideIcon;caption?:string
 ];
 
 const heading: Record<string,string> = {
-  Overview:'Inventory control center',Terminals:'Terminal inventory',Reports:'Inventory analysis',Maintenance:'Maintenance center',
+  Overview:'Inventory control center',Terminals:'Terminal inventory',Reports:'Reports',Maintenance:'Maintenance center',
 };
 
 export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=()=>true,queue,overdue,account,actions,onBack,children}: {
   page:string;mobile:boolean;toggleMenu:()=>void;navigate:(name:string)=>void;
   canView?:(page:string)=>boolean;queue:number;overdue:number;account:React.ReactNode;actions:React.ReactNode;onBack?:()=>void;children:React.ReactNode;
 }) {
+  React.useEffect(()=>{
+    if(!mobile)return;
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape')toggleMenu();};
+    window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);
+  },[mobile,toggleMenu]);
   if(onBack)return <div className="operations-app standalone-settings">
     <header className="topbar">
       <button type="button" onClick={onBack}><ArrowLeft className="settings-back-icon" size={18}/>{t('Back to workspace')}</button>

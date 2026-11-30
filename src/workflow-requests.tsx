@@ -23,6 +23,11 @@ const stages = {
   completed: 'Allocation completed', rejected: 'Allocation request declined',
 };
 
+export function requestProgress(request:CustodyRequest,state:State){
+  if(request.allocation)return t(stages[request.allocation.stage]);
+  return request.status==='pending'&&state.roleWorkflow?reviewerLabel(request,state):t(request.status);
+}
+
 function title(request: CustodyRequest) {
   if(request.allocation) return t('Device allocation request');
   if(isBankReceipt(request)) return t('Bank intake');
@@ -82,7 +87,7 @@ export function AllocationRequestDialog({state,busy,save,error,onDismiss}: {
         <label>{t('Requested quantity')}<input type="number" required min="1" max="200" step="1" value={count} onChange={e=>setCount(e.target.value)}/></label>
       </div>
       <label>{t('Representative')}<select required value={rep} onChange={e=>setRep(e.target.value)}>
-        <option value="">{t('Select…')}</option>{state.reps.map(person=><option value={person.id} key={person.id}>{person.name} · {person.code}</option>)}
+        <option value="">{t('Select…')}</option>{state.reps.map(person=><option value={person.id} key={person.id}>{t(person.name)} · {person.code}</option>)}
       </select></label>
       <label>{t('Note')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
       <div className="modalfoot">
@@ -175,11 +180,11 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
       <span className={'badge approval '+request.status}>{t(a?stages[a.stage]:request.status)}</span>
     </div>
     <div className="request-details-body">
-      <p>{t('Requested by')} <ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi> · <bdi>{date(request.at)}</bdi>{representative&&<> · {t('Representative')} {representative.name} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
-      {state.roleWorkflow&&!a&&request.status==='pending'&&<p>{reviewerLabel(request,state)}</p>}
-      {request.command.note&&<p>{request.command.note}</p>}
+      <p>{t('Requested by')} <ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi> · <bdi>{date(request.at)}</bdi>{representative&&<> · {t('Representative')} {t(representative.name)} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
+      {state.roleWorkflow&&!a&&request.status==='pending'&&<p>{request.actorId===identity?.id&&<>{t('You submitted this request.')} </>}{reviewerLabel(request,state)}</p>}
+      {request.command.note&&<p>{t(request.command.note)}</p>}
       {request.decision&&<p>{t('Decision by')} <ActorLabel record={request.decision}/> · {t('Account code')}: <bdi>{request.decision.actorCode||'—'}</bdi> · <bdi>{date(request.decision.at)}</bdi>{decisionReason&&<> · {t(decisionReason)}</>}</p>}
-      {isBankReceipt(request)&&request.status==='approved'&&request.decision&&<p>{t('Bank receipt date')} {date(request.decision.at)}</p>}
+      {isBankReceipt(request)&&<p>{t('Bank receipt date')} · {request.command.receivedOn||t('Not recorded')}{request.command.bankReference&&<> · {t('Bank document reference')} · <bdi>{request.command.bankReference}</bdi></>}</p>}
       <Totals devices={request.changes.map(change=>change.after)}/>
       {staged&&request.changes.length>0&&<div className="tablewrap"><table>
         <thead><tr>{['TID','Serial','Bank','Model','Charger','Screen','Note','Request status'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
@@ -216,7 +221,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
       </div>}
       {showOps&&<OperationsScan key={request.id+'/'+a?.history.length} request={request} busy={busy} save={save}/>}
       {a&&<details><summary>{t('Request history')}</summary><ul>{a.history.map((entry,index)=>
-        <li key={index}>{t(stages[entry.stage])} · <ActorLabel record={entry}/> · {t('Account code')}: <bdi>{entry.actorCode||'—'}</bdi> · <bdi>{date(entry.at)}</bdi>{entry.reason&&<> · {entry.reason}</>}</li>)}</ul></details>}
+        <li key={index}>{t(stages[entry.stage])} · <ActorLabel record={entry}/> · {t('Account code')}: <bdi>{entry.actorCode||'—'}</bdi> · <bdi>{date(entry.at)}</bdi>{entry.reason&&<> · {t(entry.reason)}</>}</li>)}</ul></details>}
     </div>
   </section>;
 }
@@ -299,6 +304,7 @@ export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRe
           <span>{request&&['bankReview','financeReview','movementReview'].includes(entry.kind)?(request.status==='pending'?reviewerLabel(request,state):t(request.status)):entry.kind?t(labels[entry.kind]):t('Pending approval')}</span>
           {(entry.reason||entry.kind==='allocationDeclined'&&request?.decision?.reason)&&<small>{t('Decision reason')} · {entry.reason||request.decision.reason}</small>}
           <small>{request&&<b dir="ltr">{requestCode(request)}</b>} <time dateTime={entry.at}>{date(entry.at)}</time></small>
+          {entry.kind==='bankReceived'&&request?.command.receivedOn&&<small>{t('Bank receipt date')} · <bdi>{request.command.receivedOn}</bdi></small>}
           {totals&&<small>{t('Chargers')} {totals.chargers} · {totals.groups.map(row=>t(row.bank)+' · '+row.model+' × '+row.devices).join('، ')}</small>}
         </button>;
       })}
@@ -307,13 +313,13 @@ export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRe
 }
 
 export function RejectedBankIntakes({requests,open}: {requests:CustodyRequest[];open:(id:string)=>void}) {
-  const rejected=requests.filter(request=>(isBankReceipt(request)||request.allocation?.stage==='rejected')&&request.changes.some(change=>itemStatus(request,change)==='rejected'));
+  const rejected=requests.filter(request=>(isBankReceipt(request)||request.command.action==='assign'&&['FinanceLead','FinanceOfficer'].includes(request.role)||request.allocation?.stage==='rejected')&&request.changes.some(change=>itemStatus(request,change)==='rejected'));
   if(!rejected.length)return null;
   return <section className="panel"><div className="sectionhead"><h2>{t('Deleted actions')}</h2></div>
     <div className="tablewrap"><table>
       <thead><tr>{['Request code','Bank','TID','Serial','Model','Decision reason'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
       <tbody>{rejected.flatMap(request=>request.changes.filter(change=>itemStatus(request,change)==='rejected').map(change=>
-        <tr key={change.after.id} className="approval-row rejected">
+        <tr key={request.id+'-'+change.after.id} className="approval-row rejected">
           <td><button className="textbutton mono" onClick={()=>open(request.id)}>{requestCode(request)}</button></td>
           <td>{t(change.after.bank)}</td><td>{change.after.tid}</td><td>{change.after.serial}</td><td>{change.after.model}</td><td>{(change.decision??request.decision)?.reason}</td>
         </tr>))}</tbody>

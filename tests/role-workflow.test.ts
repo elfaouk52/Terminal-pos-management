@@ -242,7 +242,10 @@ test('Operations records maintenance dispatch and receipt directly while retaini
   assert.equal(servicing.devices[0].rep,rep.id);
   assert.equal(current(servicing).status,'approved');
   assert.equal(servicing.notices.length,assigned.notices.length);
-  const received=act(servicing,{...dispatch,action:'repair',serial:'replacement'},operations2);
+  const receipts={[id]:{work:'Replaced board',operating:'working',costSar:75.25}};
+  assert.throws(()=>act(servicing,{...dispatch,action:'repair'},operations2),/repair result/);
+  const received=act(servicing,{...dispatch,receipts,action:'repair',serial:'replacement'},operations2);
+  assert.deepEqual(received.events[0].after.service.receipt,receipts[id]);
   assert.equal(received.devices[0].status,'assigned');
   assert.equal(received.devices[0].rep,rep.id);
   assert.equal(received.devices[0].warehouse,'');
@@ -254,7 +257,7 @@ test('Operations records maintenance dispatch and receipt directly while retaini
   // Older maintenance rows had no custody fields; recover the origin from their dispatch audit.
   const legacy=structuredClone(servicing);
   legacy.devices[0].rep='';
-  assert.equal(act(legacy,{...dispatch,action:'repair'},operations2).devices[0].rep,rep.id);
+  assert.equal(act(legacy,{...dispatch,receipts,action:'repair'},operations2).devices[0].rep,rep.id);
 });
 
 for(const action of ['warehouse','terminate'] as const){
@@ -306,3 +309,16 @@ for(const [sender,peer] of [[lead,officer],[officer,lead]]){
   }
  });
 }
+
+test('bank receipt date, reference and per-device conditions survive peer approval',()=>{
+ const file={...intake,receivedOn:'2026-11-25',bankReference:'B-005',conditions:{'00001':{...good,charger:false,screen:'Broken'}}};
+ assert.throws(()=>act(state(),{...file,receivedOn:'2026-11-31'},lead),/receipt date/);
+ const pending=act(state(),file,lead),request=current(pending);
+ assert.equal(pending.devices.length,0);
+ const approved=act(pending,{type:'approve',requestId:request.id},officer);
+ assert.equal(current(approved).command.receivedOn,'2026-11-25');
+ assert.equal(current(approved).command.bankReference,'B-005');
+ assert.equal(approved.devices.find(d=>d.serial==='00001').condition.screen,'Broken');
+ assert.equal(approved.notices.find(n=>n.kind==='bankReview').readBy.includes(officer.id),true);
+ assert.equal(approved.notices.find(n=>n.kind==='bankReceived').readBy?.includes(operations.id)??false,false);
+});

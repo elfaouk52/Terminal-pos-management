@@ -2,11 +2,12 @@ import {isFinance, isBankReceipt, isBankRequest, isBankReturn, matchAllocationSc
  directServiceMovement, mayCheckAllocation, mayPrepareAllocation, mayReviewAllocation, movementAllowed, movementReviewers, serialKey, visibleNotices,
  type NoticeKind, type WorkflowNotice} from './workflow-rules';
 import {validateRepresentative} from './representative-import-data';
+import {validateReceipt,type ServiceReceipt} from './service-receipt';
 export type Condition={charger:boolean;screen:string;damage:string};
 export function currentCondition(value:Condition):Condition{
  return value.screen==='Cracked'?{...value,screen:'Broken'}:value;
 }
-export type ServiceRecord={status:'open'|'unrepaired'|'repaired';sentAt?:string;dueDate?:string;resolvedAt?:string;note?:string};
+export type ServiceRecord={status:'open'|'unrepaired'|'repaired';sentAt?:string;dueDate?:string;resolvedAt?:string;receipt?:ServiceReceipt;note?:string};
 export type Device={service?:ServiceRecord;id:string;tid:string;serial:string;model:string;bank:string;warehouse:string;rep:string;status:string;condition:Condition;archived:boolean;created:string;updated:string;serials:string[]};
 export type Rep={id:string;name:string;region:string;code?:string;phone?:string;city?:string};
 export type ManagerRole='DeviceManagers'|'OperationsManagers'|'FinanceManagers'|'FinanceLead'|'FinanceOfficer'|'Owner';
@@ -34,11 +35,14 @@ function deviceCondition(map:any,key:string) {
 export function isMaintenanceOverdue(device:Device,today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())){
  return device.status==='maintenance'&&!!device.service?.dueDate&&device.service.dueDate<today;
 }
+function validDay(value:unknown):value is string{
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const date=new Date(value+'T00:00:00Z');
+ return Number.isFinite(date.valueOf())&&date.toISOString().slice(0,10)===value;
+}
 function beginService(now:string,dueDate:unknown,note:string):ServiceRecord{
  if(!dueDate)return {status:'open',sentAt:now,note};
- must(typeof dueDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(dueDate),'Enter a valid expected return date');
- const date=new Date(dueDate+'T00:00:00Z');
- must(!Number.isNaN(date.valueOf())&&date.toISOString().slice(0,10)===dueDate,'Enter a valid expected return date');
+ must(validDay(dueDate),'Enter a valid expected return date');
  return {status:'open',sentAt:now,dueDate,note};
 }
 export function serviceOrigin(state:State,device:Device):Pick<Device,'rep'|'warehouse'> {
@@ -110,6 +114,11 @@ function execute(source:State,c:any,actor:string):State{
    must(rep||s.warehouses.includes(warehouse),'Select warehouse');
    d.status=rep?'assigned':'warehouse';d.warehouse=warehouse;d.rep=rep;d.service={...d.service,status:'repaired',resolvedAt:now,note};
   }
+  if(c.receipts && ['repair','repairFailed'].includes(c.action)){
+   must(Object.hasOwn(c.receipts,id),'Enter the repair result for each device.');
+   d.service!.receipt=validateReceipt(c.receipts[id]);
+   if(c.action==='repairFailed')must(d.service!.receipt.operating==='faulty','An unsuccessful repair must be recorded as still faulty.');
+  }
   if(c.dueDate && (c.action==='inspect'||c.action==='repairFailed')){
    must(d.status==='maintenance','Follow-up dates are available for maintenance devices only');
    const date=beginService(now,c.dueDate,note).dueDate;
@@ -143,8 +152,8 @@ const lower=(value:string)=>value.toLowerCase();
 // Keep only validated business fields. Never persist actor, role or proposed state
 // received from a client as authority for approval.
 function commandData(c:any){
- if(c.type==='intake')return {type:c.type,action:c.action,rep:c.rep,dueDate:c.dueDate,rows:c.rows?.map((r:any)=>({tid:r?.tid,serial:r?.serial,model:r?.model})),bank:c.bank,warehouse:c.warehouse,condition:c.condition,conditions:c.conditions,note:c.note||''};
- return {type:c.type,action:c.action,dueDate:c.dueDate,ids:c.ids,replacements:c.replacements,rep:c.rep,warehouse:c.warehouse,serial:c.serial,condition:c.condition,conditions:c.conditions,note:c.note||''};
+ if(c.type==='intake')return {type:c.type,bankReference:c.bankReference?str(c.bankReference):undefined,receivedOn:c.receivedOn,action:c.action,rep:c.rep,dueDate:c.dueDate,rows:c.rows?.map((r:any)=>({tid:r?.tid,serial:r?.serial,model:r?.model})),bank:c.bank,warehouse:c.warehouse,condition:c.condition,conditions:c.conditions,note:c.note||''};
+ return {type:c.type,action:c.action,dueDate:c.dueDate,ids:c.ids,...(c.receipts&&['repair','repairFailed'].includes(c.action)?{receipts:Object.fromEntries(Object.entries(c.receipts).map(([id,value])=>[id,validateReceipt(value)]))}:{}),replacements:c.replacements,rep:c.rep,warehouse:c.warehouse,serial:c.serial,condition:c.condition,conditions:c.conditions,note:c.note||''};
 }
 function audit(s:State,r:CustodyRequest,phase:'requested'|'approved'|'rejected',identity:Identity&{role:ManagerRole},reason:string){
  const at=new Date().toISOString();
@@ -393,10 +402,20 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
   if(!entry.readBy?.includes(identity.id))(entry.readBy??=[]).push(identity.id);
   return s;
  }
- if(allocationCommands.has(c.type))return allocationCommand(s,c,identity);
- if(c.type==='approve'||c.type==='reject')return decideMovement(s,c,identity);
+ if(allocationCommands.has(c.type)||c.type==='approve'||c.type==='reject'){
+  const id=c.requestId||s.events.find(event=>event.id===c.eventId)?.requestId;
+  const reviewKinds=['bankReview','financeReview','movementReview','allocationReview','allocationRevision','allocationReady'];
+  const previous=id?visibleNotices(s,identity).filter(n=>n.requestId===id&&reviewKinds.includes(n.kind)):[];
+  const next=allocationCommands.has(c.type)?allocationCommand(s,c,identity):decideMovement(s,c,identity);
+  const remaining=next.requests?.find(r=>r.id===id);
+  if(remaining?.allocation||remaining?.status!=='pending')for(const n of previous){
+   if(!n.readBy?.includes(identity.id))(n.readBy??=[]).push(identity.id);
+  }
+  return next;
+ }
  must(c.type==='intake'||c.type==='action','Invalid operation');
  if(c.type==='intake'){
+  if(c.receivedOn!==undefined)must(validDay(c.receivedOn),'Enter a valid bank receipt date.');
   must(identity.role!=='OperationsManagers','Your role cannot submit this movement');
   if(!c.action && (c.rows?.length>1 || c.scans!==undefined) && s.roleWorkflow){
    const serials=new Set(c.rows.map(row=>serialKey(row.serial)));
@@ -407,6 +426,10 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
  if(s.roleWorkflow){
   must(c.type!=='intake'||!c.action,'Receive a bank batch separately');
   must(movementAllowed(s,identity,c.type==='intake'?'intake':c.action),'Your role cannot submit this movement');
+ }
+ if(c.type==='action'&&['repair','repairFailed'].includes(c.action)){
+  must(c.receipts&&typeof c.receipts==='object'&&!Array.isArray(c.receipts)&&Array.isArray(c.ids)&&
+   Object.keys(c.receipts).length===c.ids.length,'Enter the repair result for each device.');
  }
  const changes=propose(s,[command],identity);
  reserveChanges(s,changes);

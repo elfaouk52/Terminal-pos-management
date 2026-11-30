@@ -13,7 +13,7 @@ type Props = {
   update:(filter:InventoryFilter)=>void;onDates:(dates:ActionDateFilter)=>void;clear:()=>void;tablePage:number;goToPage:(page:number)=>void;
   chosen:string[];toggle:(ids:string[],add:boolean)=>void;unselect:()=>void;actionLabel:string;canMove:boolean;
   openAction:()=>void;openDevice:(id:string)=>void;openRequest:(id:string)=>void;location:(device:Device)=>string;
-  download:(filename:string,rows:(string|undefined)[][])=>void;
+  emptyAction?:{label:string;open:()=>void};download:(filename:string,rows:(string|undefined)[][])=>void;
 };
 
 function inventoryReportRows(rows:Device[],index:InventoryIndex,location:(device:Device)=>string) {
@@ -40,8 +40,10 @@ function inventoryCSVRows(rows:Device[],index:InventoryIndex,location:(device:De
 
 export default function InventoryRegister({
   state,index,page,rows,filters,dates,validDates,update,onDates,clear,tablePage,goToPage,chosen,toggle,unselect,
-  actionLabel,canMove,openAction,openDevice,openRequest,location,download,
+  actionLabel,canMove,openAction,openDevice,openRequest,location,download,emptyAction,
 }:Props) {
+  const [filtersOpen,setFiltersOpen]=React.useState(()=>typeof window==='undefined'||!window.matchMedia('(max-width:700px)').matches);
+  const activeFilters=[filters.status,filters.approval,filters.flag,...Object.keys(filters.scope||{}),dates.period==='all'?'':dates.period].filter(Boolean).length;
   const selected=new Set(chosen);
   const last=Math.max(0,Math.ceil(rows.length/inventoryPageSize)-1), visible=Math.min(tablePage,last);
   const displayed=rows.slice(visible*inventoryPageSize,(visible+1)*inventoryPageSize);
@@ -63,7 +65,8 @@ export default function InventoryRegister({
       <div className="search"><Search size={17}/><input aria-label={t('Search terminals')} placeholder={t('Search TID, serial or representative…')}
         value={filters.query||''} onChange={event=>update({...filters,query:event.target.value})}/></div>
     </div>
-    <div className="inventory-filter-grid" role="group" aria-label={t('Inventory filters')}>
+    <div className="filter-toggle"><button type="button" aria-expanded={filtersOpen} aria-controls="device-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>{t('Inventory filters')} {activeFilters>0&&<b>({activeFilters})</b>}</button></div>
+    {filtersOpen&&<div id="device-filters" className="inventory-filter-grid" role="group" aria-label={t('Inventory filters')}>
       <label>{t('Status')}<select value={filters.status||''} onChange={event=>update({...filters,status:(event.target.value||undefined) as InventoryStatus|undefined})}>
         <option value="">{t('All statuses')}</option>
         {inventoryStatuses.map(status=><option key={status} value={status}>{statusTitle(status)}</option>)}
@@ -72,18 +75,18 @@ export default function InventoryRegister({
         <option value="">{t('All approval statuses')}</option>
         {['pending','approved','rejected'].map(status=><option key={status} value={status}>{t(status)}</option>)}
       </select></label>
-      <label>{t('Filter by stock condition')}<select value={filters.flag||''} onChange={event=>update({...filters,flag:(event.target.value||undefined) as StockFlag|undefined})}>
+      {page!=='Trash'&&<label>{t('Filter by stock condition')}<select value={filters.flag||''} onChange={event=>update({...filters,flag:(event.target.value||undefined) as StockFlag|undefined})}>
         <option value="">{t('All')}</option>{Object.entries(flagLabels).map(([id,label])=><option key={id} value={id}>{t(label)}</option>)}
-      </select></label>
+      </select></label>}
       <InventoryScopeControls state={state} index={index} scope={filters.scope||{}} change={scopeChanged}/>
       <LastActionFilter value={dates} onChange={onDates}/>
-    </div>
+    </div>}
     {chosen.length>0&&<div className="selection">
       <b>{chosen.length} {t('selected')}</b>
       <button disabled={!canMove} onClick={openAction}>{t(actionLabel)} <ArrowUpRight size={15}/></button>
       <button onClick={unselect}>{t('Clear')}</button>
     </div>}
-    <div className="tablewrap"><table><thead><tr>
+    <div className="tablewrap mobile-records"><table><thead><tr>
       <th><input type="checkbox" aria-label={t('Select devices on this page')} checked={checked} disabled={!displayed.length}
         onChange={event=>toggle(displayed.map(device=>device.id),event.target.checked)}/></th>
       {['TERMINAL / SERIAL','MODEL & BANK','STATUS','CUSTODY / LOCATION','CONDITION','Request code'].map(label=><th key={label} scope="col">{t(label)}</th>)}
@@ -92,18 +95,18 @@ export default function InventoryRegister({
       const approval=index.latestApproval.get(device.id);
       const request=index.latestRequest.get(device.id);
       return <tr key={device.id} className={'approval-row '+(approval||'')}>
-        <td><input type="checkbox" aria-label={t('Select ') + device.tid} checked={selected.has(device.id)}
+        <td data-label={t('Select')}><input type="checkbox" aria-label={t('Select ') + device.tid} checked={selected.has(device.id)}
           onChange={event=>toggle([device.id],event.target.checked)}/></td>
-        <td><button className="textbutton mono" onClick={()=>openDevice(device.id)}>{device.tid}</button><small className="mono" dir="ltr">{device.serial}</small></td>
-        <td><b>{device.model}</b><small>{t(device.bank)}</small></td>
-        <td><span className={'badge '+device.status}>{statusTitle(inventoryStatus(device))}</span>
+        <td data-label={t('Terminal / serial')}><button className="textbutton mono" onClick={()=>openDevice(device.id)}>{device.tid}</button><small className="mono" dir="ltr">{device.serial}</small></td>
+        <td data-label={t('Model & bank')}><b>{device.model}</b><small>{t(device.bank)}</small></td>
+        <td data-label={t('Status')}><span className={'badge '+device.status}>{statusTitle(inventoryStatus(device))}</span>
           {approval&&<small className={'approval-indicator '+approval}>● {t(approval)}</small>}</td>
-        <td>{location(device)}<small>{[representative?.region&&t(representative.region),representative?.city].filter(Boolean).join(' · ')}</small></td>
-        <td>{t(device.condition.screen)}<small>{t(device.condition.charger?'Charger included':'Charger missing')}</small></td>
-        <td>{request?<button className="textbutton mono" onClick={()=>openRequest(request.id)}>{requestCode(request)}</button>:'—'}</td>
+        <td data-label={t('Custodian / Location')}>{location(device)}<small>{[representative?.region&&t(representative.region),representative?.city].filter(Boolean).join(' · ')}</small></td>
+        <td data-label={t('Condition')}>{t(device.condition.screen)}<small>{t(device.condition.charger?'Charger included':'Charger missing')}</small></td>
+        <td data-label={t('Request code')}>{request?<button className="textbutton mono" onClick={()=>openRequest(request.id)}>{requestCode(request)}</button>:'—'}</td>
       </tr>;
     })}</tbody></table></div>
-    {!rows.length&&<div className="empty"><Package size={36}/><h3>{t(!validDates?'Choose both dates to analyze this period':hasFilters?'No inventory matches these filters':'No devices')}</h3></div>}
+    {!rows.length&&<div className="empty"><Package size={36}/><h3>{t(!validDates?'Choose both dates to analyze this period':hasFilters?'No inventory matches these filters':'No devices')}</h3>{hasFilters?<button onClick={clear}>{t('Clear inventory filters')}</button>:emptyAction&&<button onClick={emptyAction.open}>{t(emptyAction.label)}</button>}</div>}
     <div className="tablefoot">{t('Showing')} {rows.length?visible*inventoryPageSize+1:0}–{Math.min((visible+1)*inventoryPageSize,rows.length)} {t('of')} {rows.length}
       <button disabled={visible===0} onClick={()=>goToPage(visible-1)}>{t('Previous')}</button>
       <button disabled={visible>=last} onClick={()=>goToPage(visible+1)}>{t('Next')}</button>
