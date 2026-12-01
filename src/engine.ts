@@ -23,7 +23,10 @@ export type AllocationStage='requested'|'preparing'|'financeCheck'|'operations'|
 export type Allocation={rep:string;bank?:string;reviewRole?:ManagerRole;count:number;stage:AllocationStage;preparedBy?:string;
  commands?:any[];history:(Decision&{stage:AllocationStage})[]};
 export type CustodyRequest={staffRole?:string;id:string;code?:string;flow?:'bank'|'movement';allocation?:Allocation;at:string;actor:string;actorId:string;actorCode?:string;role:ManagerRole;status:DecisionStatus|'mixed';command:any;changes:Change[];decision?:Decision};
-export type State={devices:Device[];events:Event[];reps:Rep[];regions:string[];banks:string[];warehouses:string[];requests?:CustodyRequest[];roleWorkflow?:boolean;requestSequence?:number;notices?:WorkflowNotice[]};
+export type State={models?:string[];devices:Device[];events:Event[];reps:Rep[];regions:string[];banks:string[];warehouses:string[];requests?:CustodyRequest[];roleWorkflow?:boolean;requestSequence?:number;notices?:WorkflowNotice[]};
+export function deviceModels(state:State){
+ return [...new Set([...(state.models||[]),...state.devices.map(device=>device.model),'Newland N950','Newland N910'])].filter(Boolean).sort();
+}
 export const emptyState=():State=>({devices:[],events:[],reps:[],regions:['Central','Western','Eastern','Southern','Northern'],banks:['SNB','Al Rajhi'],warehouses:['Main warehouse']});
 export const labels:Record<string,string>={...incidentTitles,serviceDamaged:'Damaged after service',outOfService:'Out of service',warehouse:'In warehouse',assigned:'With representative',maintenance:'Under maintenance',terminated:'Terminated'};
 export const actions:Record<string,string>={...incidentTitles,reopen:'Reopen stopped device',assign:'Assign from warehouse',warehouse:'Return to warehouse',maintenance:'Send to maintenance',repair:'Receive from maintenance',repairFailed:'Record unsuccessful repair',terminate:'Return to bank',inspect:'Update condition',archive:'Move to trash',restore:'Restore device'};
@@ -73,7 +76,7 @@ function execute(source:State,c:any,actor:string):State{
    must(/^[+0-9() -]{7,30}$/.test(phone),'Enter a valid phone number');
    must(!s.reps.some(r=>r.id!==existing?.id&&r.code?.toLowerCase()===code.toLowerCase()),'Representative code already exists');
    const updated:Rep={id:existing?.id||crypto.randomUUID(),name,region:c.region,code,phone,city};if(existing){const before=structuredClone(existing);Object.assign(existing,updated);for(const d of s.devices.filter(d=>d.rep===existing.id)){log('Representative updated',d,d,'Representative profile updated');s.events[0].repBefore=before;s.events[0].repAfter=structuredClone(updated);}}else s.reps.push(updated);}
-  else {must(['regions','banks','warehouses'].includes(c.kind),'Invalid category');const list=s[c.kind as 'regions'];must(!list.includes(name),'Name already exists');list.push(name)}
+  else {if(c.kind==='models')s.models=deviceModels(s);must(['regions','banks','warehouses','models'].includes(c.kind),'Invalid category');const list=s[c.kind as 'regions'];must(!list.includes(name),'Name already exists');list.push(name)}
   return s;
  }
  if(c.type==='intake'){

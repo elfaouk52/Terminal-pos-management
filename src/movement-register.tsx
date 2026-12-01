@@ -1,4 +1,4 @@
-import {ActorLabel} from './actor-display';
+import {ActorLabel,actorDisplay} from './actor-display';
 import React, {useState} from 'react';
 import {ArrowLeftRight, Clock, Download, Search} from 'lucide-react';
 import {t, workspaceLocale} from './i18n';
@@ -36,17 +36,24 @@ export default function MovementRegister({state,index,focus,change,location,open
     setPage(0);
   }
   function workbookRows(){
-    const [header,...details]=movementRows(state,location,rows,movementActionTitle);
-    return [[...header,t('Request code')],...details.map((row,i)=>{
-      const request=index.requests.get(rows[i].requestId);
-      return [...row,request?requestCode(request):''];
+    const header=['Time UTC','TID','Previous serial','Serial','Bank','Model','Event','Phase','From','Proposed / applied destination',
+      'Note','Actor','Actor role','Actor code','Request code','Request status','Decision by','Decision reason','Email sender','Loss email time (UTC)','Theft report number','Damaged device physically received'];
+    return [header.map(t),...rows.map(event=>{
+      const request=index.requests.get(event.requestId);
+      const decision=request?.changes.find(change=>change.after.id===event.device)?.decision??request?.decision;
+      const actor=actorDisplay(event);
+      const evidence=request?.command.evidence;
+      return [event.at,event.tid,event.before?.serial,event.after.serial,t(event.after.bank),event.after.model,movementActionTitle(event.action),t(event.phase||'Historical record'),
+        event.before?location(event.before):t('Bank'),location(event.after),event.note,actor.name,actor.role,
+        event.actorCode&&event.actorCode!==event.actorId?event.actorCode:'',request?requestCode(request):'',t(requestStatus(state,event)),
+        decision?actorDisplay(decision).name:'',decision?.reason,evidence?.emailSender,evidence?.emailAt,evidence?.policeReport,evidence?.received?t('Yes'):''];
     })];
   }
   return <section className="panel movement-workspace">
     <div className="sectionhead">
       <div><h2>{t('Movement register')}</h2><p>{t('Recorded custody, inspections and serial replacements')}</p></div>
       <div className="batch-actions">
-        <button disabled={!rows.length} onClick={()=>exportCSV('arrab-movements.csv',movementRows(state,location,rows))}>
+        <button disabled={!rows.length} onClick={()=>exportCSV('arrab-movements.csv',workbookRows())}>
           <Download size={16}/>{t('Export log')}
         </button>
         <ReportExport filename="arrab-movements.xlsx" title="Movement register" count={rows.length}

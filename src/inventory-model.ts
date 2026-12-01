@@ -1,5 +1,5 @@
 import {isIncident,isStopped} from './device-incidents';
-import {confirmedMovement,isMaintenanceOverdue, type CustodyRequest, type Device, type Event, type Rep, type State} from './engine';
+import {deviceModels,confirmedMovement,isMaintenanceOverdue, type CustodyRequest, type Device, type Event, type Rep, type State} from './engine';
 import {latestEventTimes, matchesActionDate, type DateRange} from './last-action-date';
 import {requestCode} from './workflow-rules';
 
@@ -82,6 +82,7 @@ function dimensionValue(device: Device, rep: Rep | undefined, dimension: Invento
 export function dimensionOptions(state: State, index: InventoryIndex, dimension: InventoryDimension) {
   const options = new Set(state.devices.map(device => dimensionValue(device, index.reps.get(device.rep), dimension)));
   switch (dimension) {
+    case 'model': deviceModels(state).forEach(value=>options.add(value));break;
     case 'bank': state.banks.forEach(value => options.add(value)); break;
     case 'region': state.regions.forEach(value => options.add(value)); break;
     case 'warehouse': state.warehouses.forEach(value => options.add(value)); break;

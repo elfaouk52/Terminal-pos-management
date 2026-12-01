@@ -16,6 +16,7 @@ function matchChange(s:State,e:Event){
 }
 export function requestStatus(s:State,e:Event){
  const {request,change}=matchChange(s,e);
+ if(e.action==='Device identity correction')return 'approved';
  return request&&change?itemStatus(request,change):request&&e.phase?(e.phase==='requested'?'pending':e.phase):e.repAfter?'Profile audit — no custody change':'Legacy — manual review';
 }
 export function movementRows(s:State,location:(d:Device)=>string,events=s.events,translate=(label:string)=>label){

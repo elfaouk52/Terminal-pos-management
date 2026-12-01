@@ -33,11 +33,17 @@ async function exercise(){
   setLanguage(mobile?'ar':'en');
   createRoot(document.getElementById('root')!).render(<Dashboard/>);
   await click('Explore demo');
+  const cards=Array.from(document.querySelectorAll('.operations-kpi'));
+  if(cards.length!==5||getComputedStyle(one('.sidebar')!).backgroundColor!=='rgb(255, 255, 255)')throw Error('The inventory overview did not use the approved dashboard.');
   if(mobile){
+    const width=Number(new URLSearchParams(location.search).get('width'));
+    if(width&&innerWidth!==width)throw Error('Unexpected mobile viewport '+innerWidth);
+    if(getComputedStyle(one('.mobile-bottom-nav')!).display==='none')throw Error('Mobile shortcuts are missing');
     await change('.demo select','Operations1');
     await navigate('Device register',true);
     const row=await until(()=>one('.mobile-records tr.approval-row'));
     if(row.getBoundingClientRect().width>innerWidth||getComputedStyle(row).display!=='grid')throw Error('Inventory card overflows the viewport.');
+    if(document.documentElement.scrollWidth>innerWidth+1)throw Error('The device register overflows at '+innerWidth);
     await navigate('Maintenance',true);
     await click('Update service','.service-mobile-action');
     await change('.service-editor textarea','Tested and replaced connector');
@@ -82,4 +88,8 @@ async function exercise(){
     await until(()=>one('.role-slots')?.textContent?.includes('Vacant role'));
   }
 }
-exercise().then(()=>document.body.dataset.check='passed').catch(e=>{document.body.dataset.check='failed';document.body.dataset.message=String(e);});
+function finish(check:string,message=''){
+ document.body.dataset.check=check;document.body.dataset.message=message;
+ if(parent!==window)parent.postMessage({check,message},location.origin);
+}
+exercise().then(()=>finish('passed')).catch(error=>finish('failed',String(error)));

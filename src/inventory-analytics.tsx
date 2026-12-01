@@ -48,7 +48,7 @@ export default function InventoryAnalytics({state,index,inventory,activity}: {
           const focused={...scope,[dimension]:row.value};
           const statusCells=[
             ['warehouse',row.status.warehouse],['assigned',row.status.assigned],['maintenance',row.status.maintenance],['terminated',row.status.terminated],
-            ...(showOther?[['other',row.status.other] as const]:[]),
+            ...(total.status.stopped?[['stopped',row.status.stopped] as const]:[]),...(showOther?[['other',row.status.other] as const]:[]),
           ] as const;
           return <tr key={row.value}>
             <th scope="row"><button className="textbutton" onClick={()=>inventory({scope:focused})}>{dimensionTitle(index,dimension,row.value)}</button></th>

@@ -36,7 +36,7 @@ export default function InventoryRegister({
   state,index,page,rows,filters,range,dates,validDates,update,onDates,clear,tablePage,goToPage,chosen,toggle,unselect,
   actionLabel,canMove,openAction,openDevice,openRequest,location,download,emptyAction,
 }:Props) {
-  const [filtersOpen,setFiltersOpen]=React.useState(()=>typeof window==='undefined'||!window.matchMedia('(max-width:700px)').matches);
+  const [filtersOpen,setFiltersOpen]=React.useState(()=>typeof window==='undefined'||!window.matchMedia('(max-width:768px)').matches);
   const activeFilters=[filters.status,filters.approval,filters.flag,...Object.keys(filters.scope||{}),dates.period==='all'?'':dates.period].filter(Boolean).length;
   const selected=new Set(chosen);
   const last=Math.max(0,Math.ceil(rows.length/inventoryPageSize)-1), visible=Math.min(tablePage,last);

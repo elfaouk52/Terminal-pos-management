@@ -228,7 +228,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
   </section>;
 }
 
-const kinds=[['all','All types'],['intake','Bank intake'],['terminate','Return to bank'],['assign','Device allocation request'],
+const kinds=[['all','All types'],['aged','Requests older than 24 hours'],['intake','Bank intake'],['terminate','Return to bank'],['assign','Device allocation request'],
   ['maintenance','Maintenance'],['warehouse','Warehouse return'],['update','Device update'],['other','Other']];
 
 export default function WorkflowRequests({state,identity,requests,filter,statusControl,initialKind='all',open,select,busy,save,prepare,viewDevice,location}: {
@@ -239,7 +239,7 @@ export default function WorkflowRequests({state,identity,requests,filter,statusC
   const [query,setQuery]=useState('');
   const selected=state.requests?.find(request=>request.id===open);
   const rows=requests.filter(request=>(filter==='all'||request.status===filter||request.changes.some(change=>itemStatus(request,change)===filter))
-    &&(kind==='all'||requestKind(request.command)===kind)
+    &&(kind==='all'||requestKind(request.command)===kind||kind==='aged'&&request.status==='pending'&&Date.parse(request.at)<Date.now()-86400000)
     &&[requestCode(request),...Object.values(actorDisplay(request))].some(value=>value.toLowerCase().includes(query.trim().toLowerCase())));
   if(selected)return <RequestDetail key={selected.id} request={selected} state={state} identity={identity} busy={busy}
     save={save} prepare={prepare} viewDevice={viewDevice} location={location} onBack={()=>select('')}/>;

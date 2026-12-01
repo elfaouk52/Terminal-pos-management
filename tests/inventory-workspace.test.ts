@@ -1,3 +1,4 @@
+import {stockHistory} from '../src/stock-history';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import React from 'react';
@@ -156,4 +157,17 @@ test('notification count is rendered while the request dropdown is closed',()=>{
   assert.match(html,/aria-expanded="false"/);
   assert.match(html,/class="header-unread">3</);
   assert.doesNotMatch(html,/notification-popover/);
+});
+
+test('seven-day balances rewind confirmed events and keep days before intake unknown',()=>{
+ const state=sample(),device=state.devices[0];
+ const before={...device,status:'warehouse',archived:false};
+ const after={...before,status:'assigned'};
+ state.devices=[after];state.requests=[];
+ const event={...state.events[0],phase:'approved' as const,device:device.id};
+ state.events=[{...event,at:'2026-11-30T12:00:00Z',before,after},
+   {...event,at:'2026-11-27T12:00:00Z',before:null,after:before}];
+ const days=stockHistory(state,Date.parse('2026-11-30T18:00:00Z'));
+ assert.equal(days.length,7);assert.equal(days[2],null);
+ assert.equal(days[3].warehouse,1);assert.equal(days[5].assigned,0);assert.equal(days[6].assigned,1);
 });

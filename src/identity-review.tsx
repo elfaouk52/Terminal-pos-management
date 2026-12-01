@@ -26,3 +26,24 @@ export function IdentityReview({state,device,save,busy}:{state:State;device:Devi
       <button type="submit" disabled={busy||!changed||!reason.trim()}>{t('Save correction')}</button>
     </form></details>;
 }
+
+export function IdentityAudit({state,open}:{state:State;open:(id:string)=>void}){
+  // Events are stored newest first. Historical references never overwrite current stock automatically.
+  const references=React.useMemo(()=>{
+    const map=new Map<string,Device>();
+    for(const event of state.events){
+      if(!map.has(event.device)&&confirmedMovement(event)&&(event.before===null||event.action==='Device identity correction'))map.set(event.device,event.after);
+    }
+    return map;
+  },[state.events]);
+  const rows=state.devices.flatMap(device=>{
+    const reference=references.get(device.id);
+    const differences=reference?keys.filter(key=>key!=='serial'&&reference[key]!==device[key]):[];
+    return differences.length?[{device,reference,differences}]:[];
+  });
+  return <section className="panel"><div className="sectionhead"><h2>{t('Device identity audit')}</h2><span>{rows.length}</span></div>
+    <div className="settings-content">{!rows.length?<p>{t('No differences found in devices with a recorded reference.')}</p>:rows.map(({device,reference,differences})=>
+      <div className="identity-audit-row" key={device.id}><button onClick={()=>open(device.id)} className="textbutton mono">{device.tid}</button>
+        <span>{differences.map(key=>t(names[key])+' · '+reference![key]+' → '+device[key]).join(' / ')}</span></div>)}</div>
+  </section>;
+}
