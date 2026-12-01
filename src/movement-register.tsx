@@ -24,7 +24,7 @@ export default function MovementRegister({state,index,focus,change,location,open
   const [approval,setApproval]=useState('');
   const [page,setPage]=useState(0);
   const dates=focus.dates||noActionDateFilter;
-  const range=actionDateRange(dates.period,dates.from,dates.to,Date.now());
+  const range=focus.reportRange??actionDateRange(dates.period,dates.from,dates.to,Date.now());
   const ready=dates.period!=='custom'||!!range;
   const rows=ready?filterMovementRegister(state,index,{...focus,date:range,query,approval},movementActionTitle):[];
   const size=50, last=Math.max(0,Math.ceil(rows.length/size)-1), visible=Math.min(page,last);
@@ -35,6 +35,8 @@ export default function MovementRegister({state,index,focus,change,location,open
     change(next);
     setPage(0);
   }
+  const hasFilters=!!(query||approval||focus.bank||focus.type||focus.device||focus.request||focus.confirmed||dates.period!=='all');
+  function clear(){setQuery('');setApproval('');refine({});}
   function workbookRows(){
     const header=['Time UTC','TID','Previous serial','Serial','Bank','Model','Event','Phase','From','Proposed / applied destination',
       'Note','Actor','Actor role','Actor code','Request code','Request status','Decision by','Decision reason','Email sender','Loss email time (UTC)','Theft report number','Damaged device physically received'];
@@ -63,7 +65,7 @@ export default function MovementRegister({state,index,focus,change,location,open
     <div className="toolbar">
       <label className="search"><Search size={16}/><input aria-label={t('Search movement, serial or request')}
         placeholder={t('Search movement, serial or request')} value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}}/></label>
-    </div><div className="filter-strip">    <LastActionFilter value={dates} onChange={next=>refine({...focus,dates:next})} label="Movement date"/><div className="toolbar">
+    </div><div className="filter-strip">    <LastActionFilter value={dates} onChange={next=>refine({...focus,dates:next,reportRange:undefined})} label="Movement date"/><div className="toolbar">
       <label>{t('Bank')}<select value={focus.bank||''} onChange={event=>refine({...focus,bank:event.target.value})}>
         <option value="">{t('All banks')}</option>{banks.map(bank=><option key={bank} value={bank}>{t(bank)}</option>)}
       </select></label>
@@ -74,6 +76,7 @@ export default function MovementRegister({state,index,focus,change,location,open
         <option value="">{t('All approval statuses')}</option>{['pending','approved','rejected'].map(type=><option key={type} value={type}>{t(type)}</option>)}
       </select></label>
       <label className="movement-check"><input type="checkbox" checked={!!focus.confirmed} onChange={event=>refine({...focus,confirmed:event.target.checked})}/>{t('Confirmed movements only')}</label>
+      {hasFilters&&<button onClick={clear}>{t('Clear filters')}</button>}
     </div>
     </div>{(focus.device||focus.request)&&<div className="toolbar">
       {focus.device&&<button onClick={()=>refine({...focus,device:undefined})}>{t('TID')} {chosenDevice?.tid||focus.device} ×</button>}
@@ -93,10 +96,10 @@ export default function MovementRegister({state,index,focus,change,location,open
             <small><ActorLabel record={event}/> · {t('Account code')}: {event.actorCode||t('Code not recorded')}</small></time>
         </div>;
       })}
-      {!rows.length&&<div className="empty"><Clock size={32}/><h3>{t(ready?'No matching movements':'Choose both dates to analyze this period')}</h3></div>}
+      {!rows.length&&<div className="empty"><Clock size={32}/><h3>{t(!ready?'Choose both dates to analyze this period':state.events.length?'No matching movements':'No movements have been recorded yet.')}</h3></div>}
     </div>
     <div className="tablefoot">
-      {rows.length} {t('Movement count')}
+      <span role="status" className="results-count">{rows.length} {t('Movement count')}</span>
       <button disabled={!visible} onClick={()=>setPage(visible-1)}>{t('Previous')}</button>
       {t('Page')} {visible+1} {t('of')} {last+1}
       <button disabled={visible>=last} onClick={()=>setPage(visible+1)}>{t('Next')}</button>

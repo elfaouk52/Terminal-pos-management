@@ -1,3 +1,5 @@
+import ScrollableTable from './scrollable-table';
+import {approvalHash} from './workspace-routes';
 import {IncidentSummary} from './incident-fields';
 import {actorDisplay,ActorLabel} from './actor-display';
 import {roleTitle} from './account-permissions';
@@ -45,12 +47,12 @@ function Totals({devices}: {devices: Device[]}) {
   const totals = batchTotals(devices);
   return <>
     <p className="batch-total"><strong>{t('Devices')} {totals.devices}</strong><strong>{t('Chargers')} {totals.chargers}</strong></p>
-    {totals.groups.length>0&&<div className="tablewrap"><table>
+    {totals.groups.length>0&&<ScrollableTable label="Bank"><table>
       <thead><tr>{['Bank','Model','Devices','Chargers'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
       <tbody>{totals.groups.map(group=><tr key={JSON.stringify([group.bank,group.model])}>
         <td>{t(group.bank)}</td><td>{group.model}</td><td>{group.devices}</td><td>{group.chargers}</td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></ScrollableTable>}
   </>;
 }
 
@@ -136,7 +138,7 @@ function OperationsScan({request,busy,save}: {request:CustodyRequest;busy:boolea
     {unexpected.length>0&&<ul className="batch-scan-list">{scans.filter(serial=>unmatched.has(serialKey(serial))).map(serial=>
       <li className="approval rejected" key={serial}><b dir="ltr">{serial}</b> {t('Serial outside this request')}
         <button disabled={busy} onClick={()=>setScans(old=>old.filter(value=>value!==serial))}>{t('Remove')}</button></li>)}</ul>}
-    <div className="tablewrap"><table>
+    <ScrollableTable label="Serial"><table>
       <thead><tr>{['Serial','TID','Model','Status','Action'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
       <tbody>{request.changes.map(({after})=>{
         const key=serialKey(after.serial), removed=leftOut.has(key), matched=scanned.has(key)&&!removed;
@@ -146,7 +148,7 @@ function OperationsScan({request,busy,save}: {request:CustodyRequest;busy:boolea
           <td>{!request.allocation?.bank&&<button disabled={busy} onClick={()=>toggle(after.serial)}>{t(removed?'Include serial again':'Exclude serial')}</button>}</td>
         </tr>;
       })}</tbody>
-    </table></div>
+    </table></ScrollableTable>
     <label><input type="checkbox" checked={skipVerification} onChange={e=>setSkipVerification(e.target.checked)}/> {t('I accept this allocation without scanning all serials')}</label>
     <label>{t(skipVerification?'Reason for skipping serial verification':'Review note (required for rejection or exclusion)')}<textarea maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/></label>
     <div className="batch-actions">
@@ -188,7 +190,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
       {request.decision&&<p>{t('Decision by')} <ActorLabel record={request.decision}/> · {t('Account code')}: <bdi>{request.decision.actorCode||'—'}</bdi> · <bdi>{date(request.decision.at)}</bdi>{decisionReason&&<> · {t(decisionReason)}</>}</p>}
       {isBankReceipt(request)&&<p>{t('Bank receipt date')} · {request.command.receivedOn||t('Not recorded')}{request.command.bankReference&&<> · {t('Bank document reference')} · <bdi>{request.command.bankReference}</bdi></>}</p>}
       <Totals devices={request.changes.map(change=>change.after)}/>
-      {staged&&request.changes.length>0&&<div className="tablewrap"><table>
+      {staged&&request.changes.length>0&&<ScrollableTable label="Request code"><table>
         <thead><tr>{['TID','Serial','Bank','Model','Charger','Screen','Note','Request status'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
         <tbody>{request.changes.map(change=>{
           const device=change.after, status=itemStatus(request,change);
@@ -199,7 +201,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
             <td>{device.condition.damage||'—'}</td><td>{t(status)}</td>
           </tr>;
         })}</tbody>
-      </table></div>}
+      </table></ScrollableTable>}
       {bank&&isBankReceipt(request)&&request.status==='rejected'&&<p>{t('Bank intake rejected and filed in Trash')}</p>}
       {(!staged)&&<RequestPanel requests={[request]} state={state} filter="all" identity={identity} busy={busy} location={location} decide={save} viewDevice={viewDevice}/>}
       {bankDecision&&<div>
@@ -231,16 +233,22 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
 const kinds=[['all','All types'],['aged','Requests older than 24 hours'],['intake','Bank intake'],['terminate','Return to bank'],['assign','Device allocation request'],
   ['maintenance','Maintenance'],['warehouse','Warehouse return'],['update','Device update'],['other','Other']];
 
-export default function WorkflowRequests({state,identity,requests,filter,statusControl,initialKind='all',open,select,busy,save,prepare,viewDevice,location}: {
-  state:State;identity:Identity|null;requests:CustodyRequest[];filter:string;statusControl?:React.ReactNode;initialKind?:string;open:string;select:(id:string)=>void;busy:boolean;
+export default function WorkflowRequests({state,identity,requests,filter,statusControl,initialKind='all',open,select,linkable=false,clearFilters,busy,save,prepare,viewDevice,location}: {
+  state:State;identity:Identity|null;requests:CustodyRequest[];filter:string;statusControl?:React.ReactNode;initialKind?:string;linkable?:boolean;clearFilters?:()=>void;open:string;select:(id:string)=>void;busy:boolean;
   save:Save;prepare:(id:string)=>void;viewDevice:(id:string)=>void;location:(device:Device)=>string;
 }) {
   const [kind,setKind]=useState(initialKind);
   const [query,setQuery]=useState('');
-  const selected=state.requests?.find(request=>request.id===open);
+  const selected=open&&state.requests?.find(request=>request.id===open||request.code===open);
   const rows=requests.filter(request=>(filter==='all'||request.status===filter||request.changes.some(change=>itemStatus(request,change)===filter))
     &&(kind==='all'||requestKind(request.command)===kind||kind==='aged'&&request.status==='pending'&&Date.parse(request.at)<Date.now()-86400000)
     &&[requestCode(request),...Object.values(actorDisplay(request))].some(value=>value.toLowerCase().includes(query.trim().toLowerCase())));
+  function clear(){
+    setQuery('');setKind('all');clearFilters?.();
+  }
+  const hasFilters=!!query.trim()||kind!=='all'||filter!=='all'||requests.length!==(state.requests?.length||0);
+  if(open&&!selected)return <div className="empty"><p role="status">{t('This request is unavailable in this workspace.')}</p>
+    <button onClick={()=>select('')}>{t('Back to requests')}</button></div>;
   if(selected)return <RequestDetail key={selected.id} request={selected} state={state} identity={identity} busy={busy}
     save={save} prepare={prepare} viewDevice={viewDevice} location={location} onBack={()=>select('')}/>;
   return <>
@@ -248,19 +256,25 @@ export default function WorkflowRequests({state,identity,requests,filter,statusC
       <input aria-label={t('Search request code or requester')} placeholder={t('Search request code or requester')} value={query} onChange={e=>setQuery(e.target.value)}/>
     </div><div className="toolbar">
       {statusControl}<select aria-label={t('Request type')} value={kind} onChange={e=>setKind(e.target.value)}>{kinds.map(([value,label])=><option key={value} value={value}>{t(label)}</option>)}</select>
+      {hasFilters&&!!state.requests?.length&&<button onClick={clear}>{t('Clear filters')}</button>}
+      <span className="results-count" role="status">{t('Matching requests')} · {rows.length}</span>
     </div>
-    <div className="tablewrap"><table>
+    <ScrollableTable label="Manager approvals"><table>
       <thead><tr>{['Request code','Request type','Devices','Chargers','Requested by','Request status','Date'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
       <tbody>{rows.map(request=>{
         const totals=batchTotals(request.changes.map(change=>change.after));
         return <tr key={request.id} className={'approval-row '+request.status}>
-          <td><button className="textbutton mono" onClick={()=>select(request.id)}><b dir="ltr">{requestCode(request)}</b><ChevronRight size={16}/></button></td>
+          <td>{linkable?<a className="textbutton mono" href={'/'+approvalHash(request.code||request.id)} onClick={event=>{
+            if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+            event.preventDefault();select(request.id);
+          }}><b dir="ltr">{requestCode(request)}</b><ChevronRight size={16}/></a>:
+            <button className="textbutton mono" onClick={()=>select(request.id)}><b dir="ltr">{requestCode(request)}</b><ChevronRight size={16}/></button>}</td>
           <td>{title(request)}</td><td>{request.allocation?.count??totals.devices}</td><td>{totals.chargers}</td>
           <td><ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi></td><td>{t(request.allocation?stages[request.allocation.stage]:request.status)}</td><td>{date(request.at)}</td>
         </tr>;
       })}</tbody>
-    </table></div>
-    {!rows.length&&<div className="empty">{t('No requests in this status')}</div>}
+    </table></ScrollableTable>
+    {!rows.length&&<div className="empty">{t(state.requests?.length?'No requests match these filters.':'No requests have been recorded yet.')}</div>}
   </>;
 }
 
@@ -318,13 +332,13 @@ export function RejectedBankIntakes({requests,open}: {requests:CustodyRequest[];
   const rejected=requests.filter(request=>(isBankReceipt(request)||request.command.action==='assign'&&['FinanceLead','FinanceOfficer'].includes(request.role)||request.allocation?.stage==='rejected')&&request.changes.some(change=>itemStatus(request,change)==='rejected'));
   if(!rejected.length)return null;
   return <section className="panel"><div className="sectionhead"><h2>{t('Deleted actions')}</h2></div>
-    <div className="tablewrap"><table>
+    <ScrollableTable label="Deleted actions"><table>
       <thead><tr>{['Request code','Bank','TID','Serial','Model','Decision reason'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
       <tbody>{rejected.flatMap(request=>request.changes.filter(change=>itemStatus(request,change)==='rejected').map(change=>
         <tr key={request.id+'-'+change.after.id} className="approval-row rejected">
           <td><button className="textbutton mono" onClick={()=>open(request.id)}>{requestCode(request)}</button></td>
           <td>{t(change.after.bank)}</td><td>{change.after.tid}</td><td>{change.after.serial}</td><td>{change.after.model}</td><td>{(change.decision??request.decision)?.reason}</td>
         </tr>))}</tbody>
-    </table></div>
+    </table></ScrollableTable>
   </section>;
 }

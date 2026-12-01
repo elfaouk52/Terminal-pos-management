@@ -55,7 +55,7 @@ export default function InventoryRegister({
   },[state.devices,index,filters,range?.from,range?.to,page,validDates]);
   function scopeChanged(scope:InventoryScope){update({...filters,scope});}
   return <section className="panel inventory-register">
-    <div className="sectionhead"><div><h2>{t(title)}</h2><p>{rows.length} {t('Matching devices')}</p></div>
+    <div className="sectionhead"><div><h2>{t(title)}</h2><p role="status">{rows.length} {t('Matching devices')}</p></div>
       <div className="batch-actions">
         {hasFilters&&<button onClick={clear}>{t('Clear inventory filters')}</button>}
         {page==='Terminals'&&<button disabled={!rows.length} onClick={()=>download('arrab-terminals.csv',report())}><Download size={16}/>{t('Export CSV')}</button>}

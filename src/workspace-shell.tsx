@@ -18,7 +18,11 @@ export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=
   canView?:(page:string)=>boolean;queue:number;overdue:number;account:React.ReactNode;actions:React.ReactNode;onBack?:()=>void;children:React.ReactNode;
 }) {
   const drawer=React.useRef<HTMLElement>(null);
-  const menu=React.useRef<HTMLButtonElement>(null);
+  const opener=React.useRef<HTMLButtonElement|null>(null);
+  function openMenu(event:React.MouseEvent<HTMLButtonElement>){
+    opener.current=event.currentTarget;
+    toggleMenu();
+  }
   const toggle=React.useRef(toggleMenu);
   toggle.current=toggleMenu;
   const touch=React.useRef<number|null>(null);
@@ -40,7 +44,17 @@ export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=
         event.preventDefault();(event.shiftKey?last:first).focus();
       }
     };
-    window.addEventListener('keydown',close);return()=>{window.removeEventListener('keydown',close);document.body.style.overflow=previous;menu.current?.focus();};
+    const compact=window.matchMedia('(max-width:800px)');
+    const resized=()=>{if(!compact.matches)toggle.current();};
+    compact.addEventListener('change',resized);
+    window.addEventListener('keydown',close);
+    return()=>{
+      window.removeEventListener('keydown',close);
+      compact.removeEventListener('change',resized);
+      document.body.style.overflow=previous;
+      if(opener.current?.isConnected&&opener.current.getClientRects().length)opener.current.focus();
+      else drawer.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus();
+    };
   },[mobile]);
   if(onBack)return <div className="operations-app standalone-settings">
     <header className="topbar">
@@ -68,8 +82,8 @@ export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=
       </div>)}
     </aside>
     <div className="main" inert={mobile}><header className="topbar">
-      <div className="breadcrumbs"><button ref={menu} className="mobiletoggle iconbtn" aria-label={t('Open navigation')} aria-controls="workspace-navigation"
-        aria-expanded={mobile} onClick={toggleMenu}><Menu size={20}/></button><b>{t('Arrab workspace')}</b></div>
+      <div className="breadcrumbs"><button className="mobiletoggle iconbtn" aria-label={t('Open navigation')} aria-controls="workspace-navigation"
+        aria-expanded={mobile} onClick={openMenu}><Menu size={20}/></button><b>{t('Arrab workspace')}</b></div>
       <div className="topright">{account}</div>
     </header><main className={page==='Reports'?'reports-page':undefined}>
       <div className="heading operations-heading"><h1>{t(heading[page]||page)}</h1><div className="headingactions">{actions}</div></div>
@@ -78,7 +92,7 @@ export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=
       {navGroups.flatMap(group=>group.items).filter(item=>['Overview','Terminals','Maintenance','Approvals'].includes(item.name)&&visible(item.name)).map(item=>
         <button key={item.name} onClick={()=>navigate(destination(item.name))} aria-current={active(item.name)?'page':undefined}>
           <item.icon size={19}/>{t(item.caption||item.name)}</button>)}
-      <button aria-expanded={mobile} onClick={toggleMenu}><Menu size={19}/>{t('More')}</button>
+      <button aria-controls="workspace-navigation" aria-expanded={mobile} onClick={openMenu}><Menu size={19}/>{t('More')}</button>
     </nav></div>
   </div>;
 }

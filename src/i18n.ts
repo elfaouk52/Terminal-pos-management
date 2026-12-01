@@ -6,6 +6,15 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+  "Choose a role to try a request. Use the return button to leave the demo.": "اختر دورًا لتجربة طلب. ولإنهاء التجربة اضغط «العودة إلى بيانات الشركة».",
+  "Matching requests": "الطلبات المطابقة",
+  "Clear filters": "مسح الفلاتر",
+  "This request is unavailable in this workspace.": "هذا الطلب غير متاح في مساحة العمل الحالية.",
+  "No requests match these filters.": "لا توجد طلبات تطابق الفلاتر المحددة.",
+  "No requests have been recorded yet.": "لم تُسجّل طلبات حتى الآن.",
+  "Scroll sideways to see all columns.": "مرّر الجدول أفقيًا لعرض بقية الأعمدة.",
+  "No confirmed movements yet.": "لم تُعتمد أي حركة حتى الآن.",
+  "No movements have been recorded yet.": "لم تُسجّل حركات حتى الآن.",
   "Service outcome history": "سجل نتائج الصيانة",
   "Service update date": "تاريخ تسجيل النتيجة",
   "Service update (UTC)": "وقت تسجيل النتيجة (UTC)",

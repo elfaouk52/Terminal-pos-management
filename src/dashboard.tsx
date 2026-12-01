@@ -1,4 +1,4 @@
-import {workspaceHash,pageForURL} from './workspace-routes';
+import {workspaceHash,pageForURL,approvalReference,approvalHash} from './workspace-routes';
 import {ServiceDate,ServiceDisposition,ConditionDifference} from './service-visit-fields';
 import {deviceModels} from './engine';
 import {IdentityAudit,IdentityReview} from './identity-review';
@@ -50,27 +50,30 @@ export default function Dashboard(){
  const [data,setData]=useState<State>(emptyState()),[revision,setRevision]=useState(0),[demo,setDemo]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[toast,setToast]=useState(''),[requestedPage,setRequestedPage]=useState(()=>typeof window==='undefined'?'Overview':pageForURL(new URL(window.location.href))),[selected,setSelected]=useState<string[]>([]),[modal,setModal]=useState(''),[detail,setDetail]=useState<string|null>(()=>typeof window==='undefined'?null:new URLSearchParams(window.location.search).get('device')),[mobile,setMobile]=useState(false);
  const [slow,setSlow]=useState(false);
  useEffect(()=>{if(!loading){setSlow(false);return;}const timer=setTimeout(()=>setSlow(true),5000);return()=>clearTimeout(timer);},[loading]);
- function setPage(next:string){
+ function setPage(next:string,hash=workspaceHash(next),replace=false){
   const url=new URL(window.location.href);
-  if(url.hash!==workspaceHash(next)){
-   url.hash=workspaceHash(next);url.searchParams.delete('view');url.searchParams.delete('device');
-   history.pushState(null,'',url);
+  if(url.hash!==hash){
+   url.hash=hash;url.searchParams.delete('view');url.searchParams.delete('device');
+   const fromList=next==='Approvals'&&!!approvalReference(hash)&&window.location.hash===workspaceHash('Approvals');
+   if(replace)history.replaceState(null,'',url);else history.pushState({fromApprovalList:fromList},'',url);
   }
   setRequestedPage(next);
  }
  useEffect(()=>{
   const back=()=>{
-   const url=new URL(window.location.href);setRequestedPage(pageForURL(url));setDetail(url.searchParams.get('device'));
-   setMobile(false);setModal('');setPreparing('');setOpenRequest('');setFilters({});setSelected([]);setTablePage(0);
+   const url=new URL(window.location.href);
+   if(demo&&approvalReference(url.hash)){setDemo(false);void refresh();}
+   setRequestedPage(pageForURL(url));setDetail(url.searchParams.get('device'));
+   setMobile(false);setModal('');setPreparing('');setOpenRequest(approvalReference(url.hash));setSelected([]);
   };
   window.addEventListener('popstate',back);window.addEventListener('hashchange',back);
   return()=>{window.removeEventListener('popstate',back);window.removeEventListener('hashchange',back);};
- },[]);
+ },[demo]);
  const [identity,setIdentity]=useState<(Identity&{isOwner?:boolean;preferredLanguage?:'ar'|'en'})|null>(null);
  const [demoRole,setDemoRole]=useState<StaffRole|'Owner'>('FinanceLead');
  const [demoAccounts,setDemoAccounts]=useState(sampleAccounts);
  const training=demoAccounts.find(user=>user.role===demoRole);
- const [openRequest,setOpenRequest]=useState('');
+ const [openRequest,setOpenRequest]=useState(()=>typeof window==='undefined'?'':approvalReference(window.location.hash));
  const [preparing,setPreparing]=useState('');
  const [unread,setUnread]=useState(0);
  const [seenLegacy,setSeenLegacy]=useState<string[]>([]);
@@ -164,7 +167,7 @@ export default function Dashboard(){
    if(command.type==='readNotice')return true;
    const changedId=command.requestId||command.selections?.[0]?.requestId||next.requests?.find(r=>!index.requests.has(r.id))?.id;
    const changed=next.requests?.find(r=>r.id===changedId);
-   if(command.type==='requestAllocation'&&changed&&canView('Approvals')){setPage('Approvals');setQueueOnly(false);setOpenRequest(changed.id);}
+   if(command.type==='requestAllocation'&&changed&&canView('Approvals')){setQueueOnly(false);selectRequest(changed.id,changed.code||changed.id);}
    setSavedRequest(changed?.id||'');
    setModal('');setSelected([]);
    setToast(changed?requestCode(changed)+' · '+requestProgress(changed,next):t(demo?'Demo updated — no company records changed':'Saved to your workspace'));
@@ -199,7 +202,7 @@ export default function Dashboard(){
   if(!demo&&detail&&new URLSearchParams(window.location.search).has('device')&&!canView('Terminals')){setDetail(null);}
   const url=new URL(window.location.href);
   if(detail&&current&&canView('Terminals')&&!demo)url.searchParams.set('device',detail);else url.searchParams.delete('device');
-  if(url.href!==window.location.href)history.replaceState(null,'',url);
+  if(url.href!==window.location.href)history.replaceState(history.state,'',url);
  },[detail,current?.id,demo,identity?.id]);
  const latestApproval=index.latestApproval;
  const trackedRequest=current&&index.latestRequest.get(current.id);
@@ -227,10 +230,15 @@ export default function Dashboard(){
   if(!navigate(canView('Terminals')?'Terminals':'Assign'))return;
   setFilters(focus);setPreferredAction(movementAllowed(data,actingIdentity,action)?action:'');
  }
- function showRequest(id:string){
-  if(!navigate('Approvals'))return;
-  setOpenRequest(id);
+ function selectRequest(id:string,reference?:string){
+  if(!canView('Approvals')){setError('This page is disabled for your account');return;}
+  if(!id&&!demo&&history.state?.fromApprovalList){history.back();return;}
+  const key=reference||index.requests.get(id)?.code||id;
+  setPage('Approvals',key&&!demo?approvalHash(key):workspaceHash('Approvals'),!key);
+  setOpenRequest(key);
+  setMobile(false);setDetail(null);setError('');
  }
+ function showRequest(id:string){selectRequest(id);}
  function showRequests(mine:boolean,kind='all'){
   if(!navigate('Approvals'))return;
   setQueueOnly(mine);setRequestKindFilter(kind);
@@ -306,7 +314,8 @@ export default function Dashboard(){
    {(canView('Assign')&&['Terminals','Assign'].includes(page)||actingIdentity?.role!=='OperationsManagers'&&page==='Maintenance')&&!preparing&&scanActions.length>0&&
     <button onClick={()=>openScanner()}>{t(isFinance(actingIdentity?.role)?'Allocate devices':'Assign devices')}</button>}
   </>}>
- {demo?<div className="notice demo"><b>{t("Demo workspace")}</b><select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>{setDemoRole(e.target.value as StaffRole|'Owner');setModal('');setPreparing('');setDetail(null);clearSelection();setOpenRequest('');setSavedRequest('');setToast('');setError('');}}>{Object.entries({...staffTitles,Owner:'Super admin'}).filter(([role])=>role==='Owner'||demoAccounts.some(user=>user.role===role)).map(([value,title])=><option key={value} value={value}>{t(title)}</option>)}</select><span>{t("Sample records only. Changes here are not saved to your company inventory.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);refresh();setSelected([]);setDetail(null)}}>{t("Return to live workspace")}</button></div>:null}
+ {demo?<div className="notice demo"><b>{t("Demo workspace")}</b><select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>{setDemoRole(e.target.value as StaffRole|'Owner');setModal('');setPreparing('');setDetail(null);clearSelection();setOpenRequest('');setSavedRequest('');setToast('');setError('');}}>{Object.entries({...staffTitles,Owner:'Super admin'}).filter(([role])=>role==='Owner'||demoAccounts.some(user=>user.role===role)).map(([value,title])=><option key={value} value={value}>{t(title)}</option>)}</select><span>{t("Sample records only. Changes here are not saved to your company inventory.")} {t("Choose a role to try a request. Use the return button to leave the demo.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);setOpenRequest('');setModal('');setPreparing('');setSavedRequest('');setToast('');setDetail(null);clearInventory();setPage('Overview',workspaceHash('Overview'),true);void refresh()}}>{t("Return to live workspace")}</button></div>:null}
+ {!demo&&identity&&requestedPage==='Approvals'&&!canView('Approvals')&&<p role="alert" className="error">{t('This page is disabled for your account')}</p>}
  {error&&!modal&&<div className="error" role="alert">{translateMessage(error)} <button disabled={busy||loading} onClick={()=>demo?setError(''):refresh()}>{t("Refresh")}</button>{error.includes('Sign in')&&<a href="/">{t("Sign in again")}</a>}</div>}{loading&&!demo&&<section className="workspace-loading" role="status" aria-busy="true"><p>{t(slow?'Loading is taking longer than usual.':'Loading your cloud workspace…')}</p><div aria-hidden="true"><i/><i/><i/><i/></div></section>}
  {(demo||identity)&&<>
  {page==='Overview'&&canManageSettings&&(!data.reps.length||!data.devices.length)&&<section className="panel"><div className="sectionhead"><h2>{t('Workspace setup')}</h2></div><div className="toolbar">{[['banks','Workspace settings'],['warehouses','Workspace settings'],['regions','Workspace settings'],['Representatives','Representatives'],['Terminals','Terminals']].map(([label,destination],i)=><button key={label} onClick={()=>navigate(destination)}>{[data.banks,data.warehouses,data.regions,data.reps,data.devices][i].length?'✓ ':''}{t(label)}</button>)}</div></section>}
@@ -340,7 +349,7 @@ export default function Dashboard(){
   </div>}
   <WorkflowRequests state={data} requests={queueOnly?myQueue:data.requests||[]} filter={queueOnly?'pending':requestFilter}
    statusControl={<select disabled={queueOnly} aria-label={t('Request status')} value={requestFilter} onChange={e=>setRequestFilter(e.target.value)}>
-      {['pending','approved','rejected','all'].map(value=><option key={value} value={value}>{t(value)}</option>)}</select>} key={requestKindFilter} initialKind={requestKindFilter} open={openRequest} select={setOpenRequest} identity={actingIdentity} busy={busy} location={location} save={save}
+      {['pending','approved','rejected','all'].map(value=><option key={value} value={value}>{t(value)}</option>)}</select>} key={requestKindFilter} initialKind={requestKindFilter} open={openRequest} select={selectRequest} linkable={!demo} clearFilters={()=>{setQueueOnly(false);setRequestFilter('all');setRequestKindFilter('all');}} identity={actingIdentity} busy={busy} location={location} save={save}
    viewDevice={setDetail} prepare={id=>{if(navigate('Assign'))setPreparing(id);}}/>
  </section>}
  {page==='Movements'&&<MovementRegister key={movementRoute} state={data} index={index} focus={activity} change={setActivity}

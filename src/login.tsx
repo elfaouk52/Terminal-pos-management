@@ -1,3 +1,4 @@
+import FieldFeedback from './field-feedback';
 import React,{useId,useState} from 'react';
 import {Challenge,changePassword,completeChallenge,forgotPassword,passwordRule,passwordSignIn,resetPassword,signIn} from './auth';
 import {setLanguage,t,useLanguage} from './i18n';
@@ -122,7 +123,7 @@ export function ChangePasswordButton(){
 export function Login({onSigned,error}:{onSigned:()=>void;error:string}){
  const language=useLanguage(),label=useLabels();
  return <div className="auth-page" dir={language==='ar'?'rtl':'ltr'}>
-  <header className="auth-header">
+  <FieldFeedback/><header className="auth-header">
    <div className="auth-brand"><span className="arrab-symbol" aria-hidden="true" />
     <strong>{label('Arrab Terminal Operations')}</strong>
    </div>

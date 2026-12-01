@@ -553,3 +553,8 @@
 @media(max-width:800px) {
   :root[dir="rtl"] .operations-app .sidebar:not(.open) {transform:translateX(100%)}
 }
+
+.table-scroll-hint {display:block; padding:.4rem 1.2rem; color:#40574c; font-size:.82rem}
+.operations-app .results-count {color:#455d51; font-variant-numeric:tabular-nums}
+.operations-app .tablefoot .results-count {display:inline}
+.tablewrap:focus-visible {outline:2px solid #14725f; outline-offset:-2px}

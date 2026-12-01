@@ -12,7 +12,7 @@ const chrome=['google-chrome','chromium','chromium-browser'].find(name=>spawnSyn
 test('desktop intake and mobile Arabic service receipt in the isolated demo', {skip:!chrome?'Chrome is unavailable on this machine':false},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'arrab-ui-'));
   const server=createServer(async(req,res)=>{
-    const frame=req.url?.match(/^\/\?frame=(360|768)$/);
+    const frame=req.url?.match(/^\/\?frame=(360|412|768|900|1024)$/);
     if(frame){
       res.setHeader('Content-Type','text/html');
       res.end('<!doctype html><meta charset="utf-8"><iframe style="border:0;width:'+frame[1]+'px;height:900px" src="/?mobile&amp;width='+frame[1]+'"></iframe><script>onmessage=e=>{if(e.origin===location.origin){document.body.dataset.check=e.data.check;document.body.dataset.message=e.data.message}}</script>');
@@ -25,9 +25,9 @@ test('desktop intake and mobile Arabic service receipt in the isolated demo', {s
     await build({entryPoints:['tests/fixtures/workspace-browser.tsx'],bundle:true,minify:true,outfile:join(dir,'fixture.js'),loader:{'.webp':'dataurl','.svg':'dataurl','.png':'dataurl','.woff2':'dataurl','.ttf':'dataurl'},jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
     await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
     const address=server.address();assert.ok(address&&typeof address==='object');
-    for(const mode of ['desktop','frame=360','frame=768']){
+    for(const mode of ['desktop','link','link-restricted','frame=360','frame=412','frame=768','frame=900','frame=1024']){
       const {stdout}=await promisify(execFile)(chrome!,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--disable-gpu',
-        '--user-data-dir='+join(dir,mode),'--window-size=1300,1000','--virtual-time-budget=20000','--dump-dom',
+        '--user-data-dir='+join(dir,mode),'--window-size=1300,1000','--virtual-time-budget=35000','--dump-dom',
         'http://127.0.0.1:'+address.port+'/?'+mode],{timeout:45000,maxBuffer:5_000_000});
       assert.ok(stdout.includes('data-check="passed"'),mode+' '+(stdout.match(/data-message="([^"]+)/)?.[1]||'Browser did not finish'));
     }
