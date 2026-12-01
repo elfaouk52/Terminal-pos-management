@@ -95,7 +95,7 @@ export function AllocationRequestDialog({state,busy,save,error,onDismiss}: {
       <label>{t('Note')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
       <div className="modalfoot">
         <button type="button" disabled={busy} onClick={onDismiss}>{t('Cancel')}</button>
-        <button type="submit" className="primary" disabled={busy||!rep}>{t(busy?'Saving…':'Submit allocation request')}</button>
+        <button type="submit" className="primary" disabled={busy}>{t(busy?'Saving…':'Submit allocation request')}</button>
       </div>
     </form>
   </dialog>;

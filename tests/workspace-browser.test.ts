@@ -25,11 +25,13 @@ test('desktop intake and mobile Arabic service receipt in the isolated demo', {s
     await build({entryPoints:['tests/fixtures/workspace-browser.tsx'],bundle:true,minify:true,outfile:join(dir,'fixture.js'),loader:{'.webp':'dataurl','.svg':'dataurl','.png':'dataurl','.woff2':'dataurl','.ttf':'dataurl'},jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
     await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
     const address=server.address();assert.ok(address&&typeof address==='object');
+    const failures:string[]=[];
     for(const mode of ['desktop','link','link-restricted','frame=360','frame=412','frame=768','frame=900','frame=1024']){
       const {stdout}=await promisify(execFile)(chrome!,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--disable-gpu',
         '--user-data-dir='+join(dir,mode),'--window-size=1300,1000','--virtual-time-budget=35000','--dump-dom',
         'http://127.0.0.1:'+address.port+'/?'+mode],{timeout:45000,maxBuffer:5_000_000});
-      assert.ok(stdout.includes('data-check="passed"'),mode+' '+(stdout.match(/data-message="([^"]+)/)?.[1]||'Browser did not finish'));
+      if(!stdout.includes('data-check="passed"'))failures.push(mode+' '+(stdout.match(/data-message="([^"]+)/)?.[1]||'Browser did not finish'));
     }
+    assert.deepEqual(failures,[]);
   }finally{server.close();await rm(dir,{recursive:true,force:true});}
 });

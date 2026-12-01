@@ -133,8 +133,6 @@ async function exercise(){
     await navigate('Device register',true);
     await click('Request allocation','.headingactions button');
     await until(()=>one('dialog[open] select'));
-    const rep=document.querySelectorAll<HTMLSelectElement>('dialog select')[1];
-    rep.selectedIndex=1;rep.dispatchEvent(new Event('change',{bubbles:true}));await pause();
     one('dialog button[type=submit]')!.click();
     await until(()=>one('dialog .field-error')?.textContent===t('Missing required field'),'Arabic required bank message');
     if(!document.activeElement?.matches('dialog select[aria-invalid=true]'))throw Error('Required bank did not receive focus');

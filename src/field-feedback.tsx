@@ -1,26 +1,28 @@
-import React,{useEffect,useId,useRef,useState} from 'react';
+import React,{useEffect,useId,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {t,useLanguage} from './i18n';
 
 export default function FieldFeedback(){
   useLanguage();
   const [field,setField]=useState<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement|null>(null);
-  const id=useId(),frame=useRef(0);
+  const id=useId();
   useEffect(()=>{
     function invalid(event:Event){
       const f=event.target;
       if(!(f instanceof HTMLInputElement||f instanceof HTMLSelectElement||f instanceof HTMLTextAreaElement)||!f.form)return;
       event.preventDefault();
-      if(frame.current)return;
-      frame.current=requestAnimationFrame(()=>{
-        frame.current=0;if(!f.isConnected)return;
-        setField(f);f.focus();f.scrollIntoView({block:'nearest'});
-      });
+      const first=Array.from(f.form.elements).find(element=>
+        (element instanceof HTMLInputElement||element instanceof HTMLSelectElement||element instanceof HTMLTextAreaElement)
+        &&element.willValidate&&!element.validity.valid);
+      if(first!==f)return;
+      setField(f);
+      f.focus({preventScroll:true});
+      f.scrollIntoView({block:'nearest'});
     }
     function reset(){setField(null);}
     document.addEventListener('invalid',invalid,true);
     document.addEventListener('input',reset,true);document.addEventListener('change',reset,true);
-    return()=>{cancelAnimationFrame(frame.current);document.removeEventListener('invalid',invalid,true);document.removeEventListener('input',reset,true);document.removeEventListener('change',reset,true);};
+    return()=>{document.removeEventListener('invalid',invalid,true);document.removeEventListener('input',reset,true);document.removeEventListener('change',reset,true);};
   },[]);
   useEffect(()=>{
     if(!field)return;
