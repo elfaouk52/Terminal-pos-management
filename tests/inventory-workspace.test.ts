@@ -48,7 +48,7 @@ test('confirmed balances exclude proposed and archived records and distinguish h
   assert.equal(index.pendingByDevice.size,1);
   assert.equal(index.latestApproval.get('2'),'pending');
   assert.deepEqual(stockSummary(state.devices,index,'2026-11-28'),{
-    status:{warehouse:2,assigned:1,maintenance:1,terminated:1,other:0},
+    status:{warehouse:2,assigned:1,maintenance:1,terminated:1,stopped:0,other:0},
     inCustody:4,available:1,reserved:1,chargers:3,missingChargers:1,damaged:1,overdue:1,
   });
   assert.deepEqual(filterInventory(state.devices,index,{flag:'available'}).map(row=>row.id),['1']);

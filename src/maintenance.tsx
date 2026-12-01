@@ -1,3 +1,4 @@
+import {ServiceDate,ServiceDisposition,ConditionDifference} from './service-visit-fields';
 import {currentCondition,serviceOrigin} from './engine';
 import {t,workspaceLocale} from './i18n';
 import React, {useState} from 'react';
@@ -15,6 +16,7 @@ type Props = {
   viewDevice: (id: string) => void;
 };
 
+const finalStatus=(status:string)=>status==='serviceDamaged'?'Damaged after service':status==='outOfService'?'Out of service':'Still faulty';
 const statusLabels = {
   open: 'In service',
   unrepaired: 'Still faulty',
@@ -28,7 +30,7 @@ export function isServiceReturn(event: Event) {
 
 export function serviceOutcome(event:Event){
   if(isServiceReturn(event))return event.after.service?.receipt?.operating==='faulty'?'receivedFaulty':'repaired';
-  if(confirmedMovement(event)&&event.before?.status==='maintenance'&&event.after.status==='maintenance'&&
+  if(confirmedMovement(event)&&event.before?.status==='maintenance'&&
      event.action.replace(/^(approved):\s*/,'')===actions.repairFailed)return 'unrepaired';
 }
 
@@ -52,6 +54,7 @@ function FollowUp({device,warehouses,needsWarehouse,direct,busy,submit,cancel}: 
 }) {
   const [action,setAction] = useState<FollowUpAction>('repair');
   const [warehouse,setWarehouse] = useState(warehouses[0] || '');
+  const [disposition,setDisposition]=useState('');
   const [dueDate,setDueDate] = useState(device.service?.dueDate || '');
   const [serial,setSerial] = useState(device.serial);
   const [condition,setCondition] = useState<Condition>(currentCondition(device.condition));
@@ -67,7 +70,7 @@ function FollowUp({device,warehouses,needsWarehouse,direct,busy,submit,cancel}: 
       try{details=receiptValues(receipt);}catch(e){setValidation((e as Error).message);return;}
     }
     const command = {
-      type:'action', ids:[device.id], action, condition, note:note.trim(),
+      type:'action', ids:[device.id], action, condition, note:note.trim(),...(action==='repairFailed'&&direct?{disposition}:{}),
       ...(action!=='inspect'?{receipts:{[device.id]:details}}:{}),
       ...(action==='repair' ? {warehouse, serial:serial.trim()} : dueDate ? {dueDate} : {}),
     };
@@ -89,8 +92,9 @@ function FollowUp({device,warehouses,needsWarehouse,direct,busy,submit,cancel}: 
           {needsWarehouse&&<label>{t("Receiving warehouse")}<select required value={warehouse} onChange={e=>setWarehouse(e.target.value)}>
             {warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}
           </select></label>}
-          <label>{t("Returned serial")}<input required maxLength={150} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
-        </> : <label>{t("Expected return date")}<input type="date" required={action==='inspect'} value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
+          <label>{t("Returned serial")}<input readOnly={direct} required maxLength={150} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
+        </> : action==='repairFailed'&&direct?<ServiceDisposition value={disposition} change={setDisposition}/>:<ServiceDate value={dueDate} change={setDueDate} required={action==='inspect'}/>}
+        {action!=='inspect'&&<ConditionDifference sent={device.service?.dispatchCondition??device.condition} current={condition}/>} 
         <label>{t("Screen")}<select value={condition.screen} onChange={e=>setCondition({...condition,screen:e.target.value})}>
           {['Good','Broken'].map(s=><option key={s} value={s}>{t(s)}</option>)}
         </select></label>
@@ -151,7 +155,7 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
       filter==='history'?'Service update (UTC)':filter==='repaired'?'Received (UTC)':'Sent (UTC)', 'Expected return', 'Screen', 'Charger',
       'Other damage', 'Service note', 'Service reference','Repair result / work performed', 'Condition after service', 'Repair cost (SAR)', 'Approval'];
     return [headers.map(t), ...rows.map(({device,status,overdue,date,note,decision})=>[
-      device.tid, device.serial, device.model, t(device.bank), t(statusLabels[status]), t(overdue?'Yes':'No'),
+      device.tid, device.serial, device.model, t(device.bank), t(device.service?.resolvedAt&&status==='unrepaired'?finalStatus(device.status):statusLabels[status]), t(overdue?'Yes':'No'),
       date, device.service?.dueDate, t(device.condition.screen), t(device.condition.charger?'Included':'Missing'),
       device.condition.damage, note, device.service?.receipt?.reference||note,device.service?.receipt?.work,
       device.service?.receipt?t(device.service.receipt.operating==='working'?'Working':'Still faulty'):undefined,
@@ -183,7 +187,7 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
         <th>{t(dateLabel)}</th><th>{t("Expected return")}</th><th>{t("Condition")}</th><th>{t("Service note")}</th><th>{t("Approval")}</th><th/></tr></thead>
         <tbody>{rows.slice(visiblePage*size,(visiblePage+1)*size).map(row=><tr key={row.key}>
           <td data-label={t('Terminal / serial')}><button className="textbutton mono" onClick={()=>viewDevice(row.device.id)}>{row.device.tid}</button><small>{row.device.serial}</small>{!historical&&canEdit&&<button className="service-mobile-action" disabled={busy||pending.has(row.device.id)} onClick={()=>setEditing(row.device.id)}>{t("Update service")}</button>}</td>
-          <td data-label={t('Service status')}><b>{t(statusLabels[row.status])}</b>{row.overdue&&<small style={{color:'#9a3412'}}>{t("Overdue")}</small>}</td>
+          <td data-label={t('Service status')}><b>{t(row.device.service?.resolvedAt&&row.status==='unrepaired'?finalStatus(row.device.status):statusLabels[row.status])}</b>{row.overdue&&<small style={{color:'#9a3412'}}>{t("Overdue")}</small>}</td>
           <td data-label={t(dateLabel)}>{formatDay(row.date)}</td><td data-label={t('Expected return')}>{row.device.service?.dueDate || t('Not recorded')}</td>
           <td data-label={t('Condition')}>{t(row.device.condition.screen)} {t("screen")}<small>{row.device.condition.charger?t('Charger included'):t('Charger missing')} {t(row.device.condition.damage)}</small></td>
           <td data-label={t('Service note')}>{t(row.note || '—')}<ReceiptSummary receipt={row.device.service?.receipt}/></td><td data-label={t('Approval')}><span className={'approval-indicator '+(row.decision||'')}>{t(row.decision==='Historical'?'Historical record':row.decision||'—')}</span></td>

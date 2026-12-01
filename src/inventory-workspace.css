@@ -516,3 +516,12 @@
 @media(prefers-reduced-motion:reduce) {
   .operations-app *,.operations-app *::before {scroll-behavior:auto!important; transition:none!important}
 }
+
+.service-date {display:flex; flex-wrap:wrap; align-items:end; gap:.5rem}
+.service-date>label:first-child {flex:1;min-width:9rem}
+.service-date .service-calendar {position:relative;display:grid;place-items:center;width:44px;height:44px;margin:0;border:1px solid #c9d7cf;border-radius:.5rem}
+.service-calendar input {position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.service-calendar:focus-within {outline:2px solid #0c6b5c}
+.service-date small {flex-basis:100%}
+.identity-review {padding:.7rem 0;border-block:1px solid #dce4df}
+.identity-review summary {cursor:pointer;color:#0c6b5c;font-weight:600}

@@ -1,3 +1,4 @@
+import {ServiceDate,ServiceDisposition,ConditionDifference} from './service-visit-fields';
 import {incidentEvidence,isIncident,isStopped,type IncidentEvidence} from './device-incidents';
 import {IncidentFields} from './incident-fields';
 import React,{useEffect,useId,useRef,useState} from 'react';
@@ -34,10 +35,12 @@ export function matchScan(devices:Device[],row:Row,bank:string){
   devices.find(device=>!!key(row.tid)&&device.bank===bank&&key(device.tid)===key(row.tid));
 }
 
-type Options={mode:Mode;bank:string;warehouse:string;rep:string;action:string;note:string;dueDate?:string;evidence?:IncidentEvidence};
+type Options={mode:Mode;bank:string;warehouse:string;rep:string;action:string;note:string;dueDate?:string;evidence?:IncidentEvidence;disposition?:string};
 export function scannerCommand(state:State,rows:Row[],options:Options){
  const {mode,bank,warehouse,rep,action,note}=options;
  const evidence=isIncident(action)?incidentEvidence(action,options.evidence):undefined;
+ if(state.roleWorkflow&&action==='maintenance'&&!options.dueDate)throw Error('Enter a valid expected return date');
+ if(state.roleWorkflow&&action==='repairFailed'&&!options.disposition)throw Error('Select the final service disposition.');
  const serviceDate=action==='maintenance'&&options.dueDate?{dueDate:options.dueDate}:{};
  if(!rows.length||rows.length>200)throw Error('Scan 1–200 devices.');
  if(!note.trim())throw Error('Enter the receipt or handover reference.');
@@ -49,6 +52,7 @@ export function scannerCommand(state:State,rows:Row[],options:Options){
  for(const row of rows){
   const bySerial=state.devices.find(device=>key(device.serial)===key(row.serial));
   const device=bySerial||matchScan(state.devices,row,bank);
+  if(!bySerial&&device&&state.roleWorkflow)throw Error('Use the owner identity correction for a different serial.');
   if(!bySerial&&row.resolution==='register'&&device)throw Error('This bank already has TID '+row.tid+'. Choose Link existing TID.');
   if(!device){
    if(mode==='assign'&&row.resolution!=='register')throw Error('Enter a matching bank and TID or register serial '+row.serial);
@@ -74,7 +78,7 @@ export function scannerCommand(state:State,rows:Row[],options:Options){
  const commands:any[]=[];
  if(newRows.length)commands.push({type:'intake',bank,warehouse,note,condition:good,conditions:newConditions,...(mode==='assign'?{action,rep,...serviceDate}:{}),
   rows:newRows.map(({tid,serial,model})=>({tid:tid.trim(),serial,model:model.trim()}))});
- if(ids.length)commands.push({type:'action',ids,action,warehouse,rep,note,...serviceDate,evidence,condition:good,conditions,replacements,...(Object.keys(receipts).length?{receipts}:{})});
+ if(ids.length)commands.push({type:'action',ids,action,warehouse,rep,note,...serviceDate,evidence,disposition:options.disposition,condition:good,conditions,replacements,...(Object.keys(receipts).length?{receipts}:{})});
  return commands.length===1?commands[0]:{type:'scanBatch',commands};
 }
 
@@ -101,6 +105,7 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  const [error,setError]=useState<{message:string}|null>(null);
  const [bank,setBank]=useState(draft?.bank||allocation?.changes.find(change=>!change.before)?.after.bank||state.banks[0]||''),[warehouse,setWarehouse]=useState(state.warehouses[0]||''),[rep,setRep]=useState(draft?.rep||''),[note,setNote]=useState(draft?.stage==='revision'?draft.commands?.[0]?.note||'':'');
  const [evidence,setEvidence]=useState<IncidentEvidence>({});
+ const [disposition,setDisposition]=useState('');
  const [dueDate,setDueDate]=useState('');
  const actionOptions=scanMovementActions.filter(value=>!allowedActions||allowedActions.includes(value));
  const [action,setAction]=useState(draft?'assign':initialAction||(mode==='intake'?'inspect':''));
@@ -125,14 +130,14 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  async function send(){
   try{
    if(!draft&&!actionOptions.includes(action))throw Error('Select a movement');
-   const cmd=scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate,evidence});
+   const cmd=scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate,evidence,disposition});
    if(draft&&rows.length!==draft.count)throw Error('Scan the exact quantity requested');
    const result=await submit(draft?{type:'submitAllocation',requestId:allocation.id,commands:cmd.type==='scanBatch'?cmd.commands:[cmd],reason:note}:cmd);
    if(result!==true){
     const reason=result&&typeof result==='object'&&'error' in result&&typeof result.error==='string'?result.error:'Review the batch and try again.';
     throw Error(reason);
    }
-   setRows([]);setInput('');setReview(false);setConfirmation(false);setNote('');setDueDate('');setEvidence({});setError(null);
+   setRows([]);setInput('');setReview(false);setConfirmation(false);setNote('');setDueDate('');setDisposition('');setEvidence({});setError(null);
   }catch(e){setError({message:e instanceof Error?e.message:'Review the batch and try again.'})}
  }
  return <section className="scanner-section" aria-label={t('Scan devices')}>
@@ -164,10 +169,11 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  {!bySerial&&<label>{t('Bank terminal ID')}<input value={row.tid} onChange={e=>update(row.serial,{tid:e.target.value,condition:undefined})}/></label>}
  {d?<><p>{t(d.bank)} · {d.tid} · {d.model} · {t(labels[d.status])} · {state.reps.find(r=>r.id===d.rep)?.name||d.warehouse} · {d.serial}</p>
  <details><summary>{t('Inventory record')}</summary><p>{t('Serial history')}: {d.serials.join(' → ')} · {t('Created')} {d.created} · {t('Updated')} {d.updated} · {t('Charger')} {t(d.condition.charger?'Included':'Missing')} · {t('Screen')} {t(d.condition.screen)} · {t('Damage')} {d.condition.damage||t('None')}</p></details>
- {!bySerial&&<strong>{t('Proposed serial replacement')}: {d.serial} → {row.serial} · {t('TID')} {d.tid}</strong>}</>:
+ {!bySerial&&<strong>{state.roleWorkflow?t('Use the owner identity correction for a different serial.'):t('Proposed serial replacement')+' '+d.serial+' → '+row.serial}</strong>}</>:
  row.resolution==='register'?<label>{t('New device model')}<input value={row.model} onChange={e=>update(row.serial,{model:e.target.value})}/></label>:<p>{t('Enter the registered TID and select its bank to resolve this serial.')}</p>}
  <label>{t('Screen')}<select value={c.screen} onChange={e=>update(row.serial,{condition:{...c,screen:e.target.value}})}>{['Good','Broken'].map(v=><option key={v} value={v}>{t(v)}</option>)}</select></label>
  <label><input type="checkbox" checked={c.charger} onChange={e=>update(row.serial,{condition:{...c,charger:e.target.checked}})}/> {t('Charger included')}</label>
+ {d&&['repair','repairFailed'].includes(action)&&<ConditionDifference sent={d.service?.dispatchCondition??d.condition} current={c}/>}
  {['repair','repairFailed'].includes(action)&&<ServiceFields failed={action==='repairFailed'} value={row.receipt} onChange={receipt=>update(row.serial,{receipt})}/>}
  <label>{t('Damage')}<input value={c.damage} maxLength={1000} onChange={e=>update(row.serial,{condition:{...c,damage:e.target.value}})}/></label>
  </fieldset>})}
@@ -175,12 +181,13 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  {!draft&&action==='assign'&&<label>{t('Representative')}<select value={rep} onChange={e=>setRep(e.target.value)}>
  <option value="">{t('Select…')}</option>{state.reps.map(person=><option key={person.id} value={person.id}>{t(person.name)}</option>)}</select></label>}
  {(mode==='intake'||action==='warehouse'||action==='repair'&&rows.some(row=>{const device=matchScan(state.devices,row,bank);if(!device)return false;const origin=serviceOrigin(state,device);return !origin.rep&&!origin.warehouse;}))&&<label>{t('Receiving warehouse')}<select value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{state.warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}</select></label>}
- {action==='maintenance'&&<label>{t('Expected service return')}<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
+ {action==='maintenance'&&<ServiceDate value={dueDate} change={setDueDate} required={!!state.roleWorkflow}/>}
+ {action==='repairFailed'&&state.roleWorkflow&&<ServiceDisposition value={disposition} change={setDisposition}/>} 
  <IncidentFields action={action} value={evidence} change={setEvidence}/>
  {directMaintenance&&['maintenance','repair','repairFailed'].includes(action)&&<p>{t('Operations records this service movement immediately. Custody stays with its current holder.')}</p>}
  <label>{t('Receipt / handover reference')} *<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
  <button type="button" onClick={()=>{setReview(false);setError(null)}}>{t('Back to scans')}</button><button type="button" disabled={!draft&&!actionOptions.includes(action)} onClick={()=>{
-   try{scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate,evidence});if(draft&&rows.length!==draft.count)throw Error('Scan the exact quantity requested');setError(null);setConfirmation(true);}
+   try{scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate,evidence,disposition});if(draft&&rows.length!==draft.count)throw Error('Scan the exact quantity requested');setError(null);setConfirmation(true);}
    catch(e){setError({message:(e as Error).message});}
  }}>{t('Review movement')}</button></>}
  </fieldset>}</section>
