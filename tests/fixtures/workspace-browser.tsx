@@ -8,24 +8,24 @@ import '../../src/workflow-requests.css';
 import '../../src/inventory-workspace.css';
 
 const pause=()=>new Promise(resolve=>setTimeout(resolve,30));
-async function until<T>(find:()=>T){
+async function until<T>(find:()=>T, step=find.toString()){
   for(let tries=0;tries<90;tries++){const found=find();if(found)return found;await pause();}
-  throw Error('Timed out waiting for a workspace control.');
+  throw Error('Waiting for '+step+' on '+document.querySelector('h1')?.textContent+'; '+(one('[role="alert"]')?.textContent||''));
 }
 const one=(css:string)=>document.querySelector<HTMLElement>(css);
 async function click(label:string,selector='button'){
-  const button=await until(()=>Array.from(document.querySelectorAll<HTMLButtonElement>(selector)).find(b=>!b.disabled&&b.textContent?.trim()===t(label)));
+  const button=await until(()=>Array.from(document.querySelectorAll<HTMLButtonElement>(selector)).find(b=>!b.disabled&&b.textContent?.trim()===t(label)),label);
   button.click();await pause();
 }
 async function change(selector:string,value:string){
-  const field=await until(()=>document.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>(selector));
+  const field=await until(()=>document.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>(selector),selector);
   const prototype=field instanceof HTMLSelectElement?HTMLSelectElement.prototype:field instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype,'value')!.set!.call(field,value);
   field.dispatchEvent(new Event(field instanceof HTMLSelectElement?'change':'input',{bubbles:true}));await pause();
 }
 async function navigate(label:string,mobile:boolean){
   if(mobile){one('.mobiletoggle')!.click();await pause();}
-  const item=await until(()=>Array.from(document.querySelectorAll<HTMLButtonElement>('.sidebar nav button')).find(b=>b.childNodes.length&&b.textContent?.replace(/\d+$/, '').trim()===t(label)));item.click();await pause();
+  const item=await until(()=>Array.from(document.querySelectorAll<HTMLButtonElement>('.sidebar nav button')).find(b=>b.childNodes.length&&b.textContent?.replace(/\d+$/, '').trim()===t(label)),label);item.click();await pause();
   if(one('aside.sidebar.open'))throw Error('Navigation stayed open.');
 }
 async function exercise(){
@@ -35,7 +35,7 @@ async function exercise(){
   await click('Explore demo');
   if(mobile){
     await change('.demo select','Operations1');
-    await navigate('Terminals',true);
+    await navigate('Device register',true);
     const row=await until(()=>one('.mobile-records tr.approval-row'));
     if(row.getBoundingClientRect().width>innerWidth||getComputedStyle(row).display!=='grid')throw Error('Inventory card overflows the viewport.');
     await navigate('Maintenance',true);
@@ -48,11 +48,11 @@ async function exercise(){
     await until(()=>!one('.service-editor'));
     const history=Array.from(document.querySelectorAll<HTMLButtonElement>('.service-register button')).find(b=>b.textContent?.includes(t('Repair returns')))!;
     history.click();await until(()=>one('.receipt-summary')?.textContent?.includes('Tested and replaced connector'));
-    await navigate('Assign',true);
+    await navigate('Device register',true);
     await click('Request allocation','.headingactions button');
     await until(()=>one('[role="dialog"] select'));
   }else{
-    await navigate('Terminals',false);await click('Receive devices','.headingactions button');
+    await navigate('Device register',false);await click('Receive devices','.headingactions button');
     await click('Bulk intake');
     async function upload(body:string){
       const dt=new DataTransfer();dt.items.add(new File([body],'bank.csv',{type:'text/csv'}));

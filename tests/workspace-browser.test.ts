@@ -16,7 +16,7 @@ test('desktop intake and mobile Arabic service receipt in the isolated demo', {s
     res.setHeader('Content-Type','text/html');res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/fixture.css"><main id="root"></main><script src="/fixture.js"></script>');
   });
   try{
-    await build({entryPoints:['tests/fixtures/workspace-browser.tsx'],bundle:true,minify:true,outfile:join(dir,'fixture.js'),loader:{'.webp':'dataurl','.svg':'dataurl','.png':'dataurl','.woff2':'dataurl'},jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+    await build({entryPoints:['tests/fixtures/workspace-browser.tsx'],bundle:true,minify:true,outfile:join(dir,'fixture.js'),loader:{'.webp':'dataurl','.svg':'dataurl','.png':'dataurl','.woff2':'dataurl','.ttf':'dataurl'},jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
     await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
     const address=server.address();assert.ok(address&&typeof address==='object');
     for(const mode of ['desktop','mobile']){

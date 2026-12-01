@@ -38,12 +38,16 @@ export default function ReportExport({filename, title, count, getRows}: {
   const [exporting, setExporting] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const [confirmation,setConfirmation]=useState('');
   async function download() {
+    setConfirmation('');
     setExporting(true);
     setFailed(false);
     try {
-      const buffer = await reportWorkbook(t(title), getRows(), language === 'ar');
+      const rows=getRows();
+      const buffer = await reportWorkbook(t(title), rows, language === 'ar');
       downloadWorkbook(buffer,filename);
+      setConfirmation(t('Download started')+' · '+filename+' ('+(rows.length-1)+')');
     } catch {
       setFailed(true);
     } finally {
@@ -55,6 +59,7 @@ export default function ReportExport({filename, title, count, getRows}: {
     <button type="button" disabled={!count || exporting} onClick={download}>
       <Download size={16}/> {t(exporting ? 'Preparing report…' : 'Export Excel report')}
     </button>
+    {confirmation&&<small role="status" className="export-receipt">{confirmation}</small>}
     {failed && <small role="alert">{t('Could not export the report. Try again.')}</small>}
   </div>;
 }

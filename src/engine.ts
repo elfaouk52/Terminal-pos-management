@@ -213,15 +213,19 @@ function applySelected(s:State, r:CustodyRequest, commands:any[], selected:Chang
  }
  // Revalidate the exact selected devices against the latest inventory as one batch.
  const subset=commands.map(command=>selectedCommand(command,selected)).filter(c=>c.type==='intake'?c.rows.length:c.ids.length);
- propose(s,subset.map(command=>({...command,condition:currentCondition(command.condition),
+ const validated=propose(s,subset.map(command=>({...command,condition:currentCondition(command.condition),
   conditions:command.conditions&&Object.fromEntries(Object.entries(command.conditions).map(([id,value])=>[id,currentCondition(value as Condition)]))})),identity);
  for(const ch of selected){
-  const d=structuredClone(ch.after);
+  const replay=validated.find(value=>ch.before?value.before?.id===ch.before.id:!value.before&&lower(value.after.tid)===lower(ch.after.tid));
+  must(replay,'Device state changed; reject this stale request and submit again');
+  const d=replay.after;
+  if(!ch.before)d.id=ch.after.id;
   d.condition=currentCondition(d.condition);
   d.updated=at;
   if(!ch.before)d.created=at;
   if(d.service && r.command.action==='maintenance')d.service.sentAt=at;
   if(d.service && r.command.action==='repair')d.service.resolvedAt=at;
+  ch.after=structuredClone(d);
   const index=s.devices.findIndex(x=>x.id===d.id);
   if(index<0)s.devices.push(d);else s.devices[index]=d;
  }
