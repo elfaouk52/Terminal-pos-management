@@ -546,3 +546,10 @@
  .operations-app .notice.demo {flex-wrap:wrap}
  .operations-app .signed-in-user strong {max-width:min(29vw,10rem)}
 }
+
+:root[dir="rtl"] .operations-app .sidebar nav button {color:#364841}
+:root[dir="rtl"] .operations-app .sidebar nav button.active {color:#07594c}
+:root[dir="rtl"] .operations-app .sidebar .navlabel {color:#53655e}
+@media(max-width:800px) {
+  :root[dir="rtl"] .operations-app .sidebar:not(.open) {transform:translateX(100%)}
+}

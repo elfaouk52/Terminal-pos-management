@@ -262,7 +262,7 @@ export default function Dashboard(){
   const devices=ids.map(id=>index.devices.get(id));
   const mixedBanks=data.roleWorkflow&&new Set(devices.map(device=>device?.bank)).size>1;
   return ids.length?Object.entries(actions).filter(([key])=>movementAllowed(data,actingIdentity,key)
-   &&(key!=='terminate'||!mixedBanks)
+   &&(key!=='terminate'||!mixedBanks)&&!(data.roleWorkflow&&key==='archive'&&devices.some(d=>d?.status==='terminated'))
    &&devices.every(device=>device&&eligibleDeviceMovement(device,key))):[];
  }
  function openAction(ids:string[],act=''){
@@ -326,7 +326,7 @@ export default function Dashboard(){
  {!preparing&&isInventoryPage&&<InventoryRegister emptyAction={page==='Terminals'&&canIntake?{label:'Receive devices',open:receive}:page!=='Trash'&&canRequestAllocation&&canView('Assign')?{label:'Request allocation',open:()=>{navigate('Assign');setModal('requestAllocation');}}:undefined} state={data} index={index} page={page} rows={filtered} filters={filters} range={dateRange} dates={actionDates} validDates={validDates}
   update={value=>{setFilters(value);clearSelection();}} onDates={value=>{setActionDates(value);clearSelection();}} clear={clearInventory}
   tablePage={tablePage} goToPage={setTablePage} chosen={matchingSelection} toggle={toggleSelection} unselect={()=>setSelected([])}
-  actionLabel={selectedAction?actions[selectedAction]:'Record movement'}
+  canRestore={canManageSettings} actionLabel={selectedAction?actions[selectedAction]:'Record movement'}
   canMove={!busy&&(page==='Trash'?canManageSettings:canView('Assign'))&&movementOptions(matchingSelection).some(([key])=>!preferredAction||key===preferredAction)&&!matchingSelection.some(id=>index.pendingByDevice.has(id))}
   openAction={()=>openAction(matchingSelection,selectedAction)} openDevice={setDetail} openRequest={showRequest} location={location} download={exportCSV}/>}
  {page==='Maintenance'&&<Maintenance state={data} canEdit={canMaintain} busy={busy} submit={save} viewDevice={setDetail}/>}

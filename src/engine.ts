@@ -153,7 +153,10 @@ function execute(source:State,c:any,actor:string):State{
    if(serial!==d.serial){d.serial=serial;d.serials.push(serial);}
   }
   if(c.action==='terminate'){d.status='terminated';d.rep='';d.warehouse='';}
-  if(c.action==='archive')d.archived=true;
+  if(c.action==='archive'){
+   must(!s.roleWorkflow||d.status!=='terminated','Bank returns stay in the movement register.');
+   d.archived=true;
+  }
   if(c.action==='restore')d.archived=false;
   if(!isIncident(c.action)&&!['archive','restore','reopen'].includes(c.action)&&!(s.roleWorkflow&&['assign','warehouse','terminate'].includes(c.action))){
    d.condition=deviceCondition(c.conditions,id)??(s.roleWorkflow&&c.action==='terminate'?d.condition:cond);

@@ -114,7 +114,7 @@ export function filterInventory(devices: Device[], index: InventoryIndex, filter
   const needsRepresentative = scope.some(([key]) => key === 'region' || key === 'city') || !!query;
   const today = filter.flag==='overdue' ? riyadhDate() : undefined;
   return devices.filter(device => {
-    if (!!device.archived !== !!filter.archived ||
+    if (!!device.archived !== !!filter.archived || (filter.archived&&device.status==='terminated') ||
       (filter.status && inventoryStatus(device) !== filter.status) ||
       (filter.approval && index.latestApproval.get(device.id) !== filter.approval) ||
       !matchesFlag(device, index, filter.flag, today) ||

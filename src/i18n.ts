@@ -193,6 +193,7 @@ const strings:Record<string,string>={
   "Device identity audit": "مراجعة بيانات تعريف الأجهزة",
   "No differences found in devices with a recorded reference.": "تطابق بيانات الأجهزة التي لها مرجع استلام أو تصحيح مسجّل.",
   "Requests older than 24 hours": "طلبات معلّقة منذ أكثر من ٢٤ ساعة",
+  "Bank returns stay in the movement register.": "يظهر المُرتجع للبنك في سجل الحركات.",
   "Inventory overview": "نظرة عامة على المخزون",
   "Device register": "سجل الأجهزة",
   "Filter by device status": "تصفية حسب حالة الجهاز",

@@ -11,7 +11,7 @@ import {requestCode} from './workflow-rules';
 type Props = {
   state:State;index:InventoryIndex;page:string;rows:Device[];filters:InventoryFilter;range?:InventoryFilter['date'];dates:ActionDateFilter;validDates:boolean;
   update:(filter:InventoryFilter)=>void;onDates:(dates:ActionDateFilter)=>void;clear:()=>void;tablePage:number;goToPage:(page:number)=>void;
-  chosen:string[];toggle:(ids:string[],add:boolean)=>void;unselect:()=>void;actionLabel:string;canMove:boolean;
+  chosen:string[];toggle:(ids:string[],add:boolean)=>void;unselect:()=>void;actionLabel:string;canMove:boolean;canRestore?:boolean;
   openAction:()=>void;openDevice:(id:string)=>void;openRequest:(id:string)=>void;location:(device:Device)=>string;
   emptyAction?:{label:string;open:()=>void};download:(filename:string,rows:(string|undefined)[][])=>void;
 };
@@ -34,10 +34,11 @@ export const inventoryPageSize=200;
 
 export default function InventoryRegister({
   state,index,page,rows,filters,range,dates,validDates,update,onDates,clear,tablePage,goToPage,chosen,toggle,unselect,
-  actionLabel,canMove,openAction,openDevice,openRequest,location,download,emptyAction,
+  actionLabel,canMove,canRestore=false,openAction,openDevice,openRequest,location,download,emptyAction,
 }:Props) {
   const [filtersOpen,setFiltersOpen]=React.useState(()=>typeof window==='undefined'||!window.matchMedia('(max-width:768px)').matches);
   const activeFilters=[filters.status,filters.approval,filters.flag,...Object.keys(filters.scope||{}),dates.period==='all'?'':dates.period].filter(Boolean).length;
+  const selectable=page!=='Trash'||canRestore;
   const selected=new Set(chosen);
   const last=Math.max(0,Math.ceil(rows.length/inventoryPageSize)-1), visible=Math.min(tablePage,last);
   const displayed=rows.slice(visible*inventoryPageSize,(visible+1)*inventoryPageSize);
@@ -93,16 +94,16 @@ export default function InventoryRegister({
       <button onClick={unselect}>{t('Clear')}</button>
     </div>}
     <div className="tablewrap mobile-records"><table><thead><tr>
-      <th><input type="checkbox" aria-label={t('Select devices on this page')} checked={checked} disabled={!displayed.length}
-        onChange={event=>toggle(displayed.map(device=>device.id),event.target.checked)}/></th>
+      {selectable&&<th><input type="checkbox" aria-label={t('Select devices on this page')} checked={checked} disabled={!displayed.length}
+        onChange={event=>toggle(displayed.map(device=>device.id),event.target.checked)}/></th>}
       {['TERMINAL / SERIAL','MODEL & BANK','STATUS','CUSTODY / LOCATION','CONDITION','Request code'].map(label=><th key={label} scope="col">{t(label)}</th>)}
     </tr></thead><tbody>{displayed.map(device=>{
       const representative=index.reps.get(device.rep);
       const approval=index.latestApproval.get(device.id);
       const request=index.latestRequest.get(device.id);
       return <tr key={device.id} className="approval-row">
-        <td data-label={t('Select')}><input type="checkbox" aria-label={t('Select ') + device.tid} checked={selected.has(device.id)}
-          onChange={event=>toggle([device.id],event.target.checked)}/></td>
+        {selectable&&<td data-label={t('Select')}><input type="checkbox" aria-label={t('Select ') + device.tid} checked={selected.has(device.id)}
+          onChange={event=>toggle([device.id],event.target.checked)}/></td>}
         <td data-label={t('Terminal / serial')}><button className="textbutton mono" onClick={()=>openDevice(device.id)}>{device.tid}</button><small className="mono" dir="ltr">{device.serial}</small></td>
         <td data-label={t('Model & bank')}><b>{device.model}</b><small>{t(device.bank)}</small></td>
         <td data-label={t('Status')}><span className={'badge '+device.status}>{t(labels[device.status]||statusTitle(inventoryStatus(device)))}</span>
