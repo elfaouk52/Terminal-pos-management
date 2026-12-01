@@ -46,12 +46,15 @@ export function directServiceMovement(state:Pick<State,'roleWorkflow'>,identity:
 
 export function movementAllowed(state: State, identity: Identity | null | undefined, action: string) {
   if (!identity?.role) return false;
+  if (action==='reopen')return !!state.roleWorkflow&&identity.role==='Owner';
+  if (!state.roleWorkflow && ['lost','stolen','destroyed'].includes(action))return false;
   if (!state.roleWorkflow) return !isFinance(identity.role) && !(action === 'intake' && identity.role === 'OperationsManagers');
   if (action === 'intake' || action === 'terminate') return isFinance(identity.role) && permitted(identity,action==='intake'?'receive':'bankReturn');
   if (!permitted(identity,'movement')) return false;
   if (['maintenance','repair','repairFailed'].includes(action)) return directServiceMovement(state,identity,action);
   if (action === 'assign') return isFinance(identity.role);
-  if (action === 'archive' || action === 'restore') return identity.role === 'Owner';
+  if (action === 'restore') return identity.role === 'Owner';
+  if (action === 'archive') return identity.role==='Owner'||identity.role==='OperationsManagers'||isFinance(identity.role);
   return identity.role === 'OperationsManagers' || isFinance(identity.role);
 }
 

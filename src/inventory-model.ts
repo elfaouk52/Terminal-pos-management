@@ -1,8 +1,9 @@
+import {isIncident,isStopped} from './device-incidents';
 import {confirmedMovement,isMaintenanceOverdue, type CustodyRequest, type Device, type Event, type Rep, type State} from './engine';
 import {latestEventTimes, matchesActionDate, type DateRange} from './last-action-date';
 import {requestCode} from './workflow-rules';
 
-export const inventoryStatuses = ['warehouse', 'assigned', 'maintenance', 'terminated', 'other'] as const;
+export const inventoryStatuses = ['warehouse', 'assigned', 'maintenance', 'terminated', 'stopped', 'other'] as const;
 export type InventoryStatus = typeof inventoryStatuses[number];
 export const inventoryDimensions = ['bank', 'model', 'warehouse', 'rep', 'region', 'city'] as const;
 export type InventoryDimension = typeof inventoryDimensions[number];
@@ -20,6 +21,7 @@ export type InventoryFilter = {
 };
 
 export function inventoryStatus(device: Device): InventoryStatus {
+  if(isStopped(device.status))return 'stopped';
   switch (device.status) {
     case 'warehouse': case 'assigned': case 'maintenance': case 'terminated': return device.status;
     default: return 'other';
@@ -91,7 +93,7 @@ export function dimensionOptions(state: State, index: InventoryIndex, dimension:
 
 export function matchesFlag(device: Device, index: InventoryIndex, flag?: StockFlag, today?: string) {
   const status=inventoryStatus(device);
-  if (flag && (status === 'terminated' || status === 'other')) return false;
+  if (flag && (status === 'terminated' || status === 'stopped' || status === 'other')) return false;
   switch (flag) {
     case 'available': return device.status === 'warehouse' && !index.pendingByDevice.has(device.id);
     case 'reserved': return index.pendingByDevice.has(device.id);
@@ -124,13 +126,13 @@ export function filterInventory(devices: Device[], index: InventoryIndex, filter
 }
 
 export function stockSummary(devices: Device[], index: InventoryIndex, today = riyadhDate()) {
-  const status: Record<InventoryStatus, number> = {warehouse: 0, assigned: 0, maintenance: 0, terminated: 0, other: 0};
+  const status: Record<InventoryStatus, number> = {warehouse: 0, assigned: 0, maintenance: 0, terminated: 0, stopped: 0, other: 0};
   let available = 0, reserved = 0, chargers = 0, missingChargers = 0, damaged = 0, overdue = 0;
   for (const device of devices) {
     if (device.archived) continue;
     const stage = inventoryStatus(device);
     status[stage]++;
-    if (stage === 'terminated' || stage === 'other') continue;
+    if (stage === 'terminated' || stage === 'stopped' || stage === 'other') continue;
     if (index.pendingByDevice.has(device.id)) reserved++;
     else if (stage === 'warehouse') available++;
     if (device.condition.charger === true) chargers++;
@@ -142,8 +144,8 @@ export function stockSummary(devices: Device[], index: InventoryIndex, today = r
     available, reserved, chargers, missingChargers, damaged, overdue};
 }
 
-export function inventoryGroups(devices: Device[], index: InventoryIndex, dimension: InventoryDimension) {
-  const rows = new Map<string, Device[]>();
+export function inventoryGroups(devices: Device[], index: InventoryIndex, dimension: InventoryDimension, configured:string[]=[]) {
+  const rows = new Map<string, Device[]>(configured.map(value=>[value,[]]));
   for (const device of devices) {
     const key = dimensionValue(device, index.reps.get(device.rep), dimension);
     const group = rows.get(key);
@@ -155,7 +157,7 @@ export function inventoryGroups(devices: Device[], index: InventoryIndex, dimens
     .sort((a, b) => b.inCustody - a.inCustody || b.status.terminated - a.status.terminated || a.value.localeCompare(b.value));
 }
 
-export const movementTypes = ['intake','assign','warehouse','maintenance','repair','terminate','inspect','archive','restore','other'] as const;
+export const movementTypes = ['intake','assign','warehouse','maintenance','repair','terminate','inspect','lost','stolen','destroyed','reopen','archive','restore','other'] as const;
 export type MovementType = typeof movementTypes[number];
 
 export {confirmedMovement} from './engine';
@@ -165,6 +167,8 @@ export function movementType(event: Event): MovementType {
   if (after.archived && !before?.archived) return 'archive';
   if (before?.archived && !after.archived) return 'restore';
   if (before?.status !== after.status) {
+    if(isIncident(after.status))return after.status;
+    if(before&&isStopped(before.status)&&after.status==='warehouse')return 'reopen';
     switch (after.status) {
       case 'warehouse': return !before ? 'intake' : before.status === 'maintenance' ? 'repair' : 'warehouse';
       case 'assigned': return before?.status==='maintenance'?'repair':'assign';
@@ -182,6 +186,8 @@ export function movementAnalysis(events: Event[], date: DateRange | null = null,
 }
 
 export function eligibleDeviceMovement(device: Device, action: string) {
+  if(isStopped(device.status))return action==='reopen'&&!device.archived;
+  if(action==='reopen')return false;
   if (device.archived) return action === 'restore';
   if (action === 'archive') return true;
   if (action === 'restore' || device.status === 'terminated') return false;

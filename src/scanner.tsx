@@ -1,3 +1,5 @@
+import {incidentEvidence,isIncident,isStopped,type IncidentEvidence} from './device-incidents';
+import {IncidentFields} from './incident-fields';
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {currentCondition} from './engine';
 import {t,translateMessage} from './i18n';
@@ -7,7 +9,7 @@ import CameraScan from './camera-scan';
 import {ServiceFields,receiptValues,type ReceiptDraft} from './service-fields';
 import type {ServiceReceipt} from './service-receipt';
 
-export const scanMovementActions=['assign','maintenance','warehouse','repair','repairFailed','terminate','inspect'];
+export const scanMovementActions=['assign','maintenance','warehouse','repair','repairFailed','terminate','inspect','lost','stolen','destroyed'];
 
 type Mode='assign'|'intake';
 type Row={serial:string;tid:string;model:string;receipt?:ReceiptDraft;resolution?:'link'|'register';condition?:Condition};
@@ -32,9 +34,10 @@ export function matchScan(devices:Device[],row:Row,bank:string){
   devices.find(device=>!!key(row.tid)&&device.bank===bank&&key(device.tid)===key(row.tid));
 }
 
-type Options={mode:Mode;bank:string;warehouse:string;rep:string;action:string;note:string;dueDate?:string};
+type Options={mode:Mode;bank:string;warehouse:string;rep:string;action:string;note:string;dueDate?:string;evidence?:IncidentEvidence};
 export function scannerCommand(state:State,rows:Row[],options:Options){
  const {mode,bank,warehouse,rep,action,note}=options;
+ const evidence=isIncident(action)?incidentEvidence(action,options.evidence):undefined;
  const serviceDate=action==='maintenance'&&options.dueDate?{dueDate:options.dueDate}:{};
  if(!rows.length||rows.length>200)throw Error('Scan 1–200 devices.');
  if(!note.trim())throw Error('Enter the receipt or handover reference.');
@@ -57,7 +60,7 @@ export function scannerCommand(state:State,rows:Row[],options:Options){
    continue;
   }
   if(ids.includes(device.id))throw Error('Multiple scanned serials resolve to TID '+device.tid);
-  if(device.archived||device.status==='terminated')throw Error('Inactive terminal: '+device.tid);
+  if(device.archived||isStopped(device.status)||device.status==='terminated')throw Error('Inactive terminal: '+device.tid);
   if(action==='assign'&&(device.status!=='warehouse'||!rep))throw Error('Select a representative and warehouse-held devices.');
   if(action==='warehouse'&&device.status!=='assigned')throw Error('Warehouse return requires a device held by a representative.');
   if(action==='repair'&&device.status!=='maintenance')throw Error('Service return requires a device in maintenance.');
@@ -71,7 +74,7 @@ export function scannerCommand(state:State,rows:Row[],options:Options){
  const commands:any[]=[];
  if(newRows.length)commands.push({type:'intake',bank,warehouse,note,condition:good,conditions:newConditions,...(mode==='assign'?{action,rep,...serviceDate}:{}),
   rows:newRows.map(({tid,serial,model})=>({tid:tid.trim(),serial,model:model.trim()}))});
- if(ids.length)commands.push({type:'action',ids,action,warehouse,rep,note,...serviceDate,condition:good,conditions,replacements,...(Object.keys(receipts).length?{receipts}:{})});
+ if(ids.length)commands.push({type:'action',ids,action,warehouse,rep,note,...serviceDate,evidence,condition:good,conditions,replacements,...(Object.keys(receipts).length?{receipts}:{})});
  return commands.length===1?commands[0]:{type:'scanBatch',commands};
 }
 
@@ -97,6 +100,7 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  const [confirmation,setConfirmation]=useState(false);
  const [error,setError]=useState<{message:string}|null>(null);
  const [bank,setBank]=useState(draft?.bank||allocation?.changes.find(change=>!change.before)?.after.bank||state.banks[0]||''),[warehouse,setWarehouse]=useState(state.warehouses[0]||''),[rep,setRep]=useState(draft?.rep||''),[note,setNote]=useState(draft?.stage==='revision'?draft.commands?.[0]?.note||'':'');
+ const [evidence,setEvidence]=useState<IncidentEvidence>({});
  const [dueDate,setDueDate]=useState('');
  const actionOptions=scanMovementActions.filter(value=>!allowedActions||allowedActions.includes(value));
  const [action,setAction]=useState(draft?'assign':initialAction||(mode==='intake'?'inspect':''));
@@ -104,7 +108,7 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  const entryId=useId();
  const {knownCount,unknown}=scanSummary(state.devices,rows);
  const hasExisting=knownCount>0||unknown.some(row=>matchScan(state.devices,row,bank));
- const detailRows=mode==='assign'&&!draft&&!['inspect','repair','repairFailed'].includes(action)?unknown:rows;
+ const detailRows=mode==='assign'&&!draft&&!['inspect','maintenance','repair','repairFailed'].includes(action)?unknown:rows;
  useEffect(()=>{
   if(!error||!alert.current)return;
   alert.current.focus({preventScroll:true});
@@ -121,14 +125,14 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  async function send(){
   try{
    if(!draft&&!actionOptions.includes(action))throw Error('Select a movement');
-   const cmd=scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate});
+   const cmd=scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate,evidence});
    if(draft&&rows.length!==draft.count)throw Error('Scan the exact quantity requested');
    const result=await submit(draft?{type:'submitAllocation',requestId:allocation.id,commands:cmd.type==='scanBatch'?cmd.commands:[cmd],reason:note}:cmd);
    if(result!==true){
     const reason=result&&typeof result==='object'&&'error' in result&&typeof result.error==='string'?result.error:'Review the batch and try again.';
     throw Error(reason);
    }
-   setRows([]);setInput('');setReview(false);setConfirmation(false);setNote('');setDueDate('');setError(null);
+   setRows([]);setInput('');setReview(false);setConfirmation(false);setNote('');setDueDate('');setEvidence({});setError(null);
   }catch(e){setError({message:e instanceof Error?e.message:'Review the batch and try again.'})}
  }
  return <section className="scanner-section" aria-label={t('Scan devices')}>
@@ -172,10 +176,11 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  <option value="">{t('Select…')}</option>{state.reps.map(person=><option key={person.id} value={person.id}>{t(person.name)}</option>)}</select></label>}
  {(mode==='intake'||action==='warehouse'||action==='repair'&&rows.some(row=>{const device=matchScan(state.devices,row,bank);if(!device)return false;const origin=serviceOrigin(state,device);return !origin.rep&&!origin.warehouse;}))&&<label>{t('Receiving warehouse')}<select value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{state.warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}</select></label>}
  {action==='maintenance'&&<label>{t('Expected service return')}<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}
+ <IncidentFields action={action} value={evidence} change={setEvidence}/>
  {directMaintenance&&['maintenance','repair','repairFailed'].includes(action)&&<p>{t('Operations records this service movement immediately. Custody stays with its current holder.')}</p>}
  <label>{t('Receipt / handover reference')} *<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
  <button type="button" onClick={()=>{setReview(false);setError(null)}}>{t('Back to scans')}</button><button type="button" disabled={!draft&&!actionOptions.includes(action)} onClick={()=>{
-   try{scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate});if(draft&&rows.length!==draft.count)throw Error('Scan the exact quantity requested');setError(null);setConfirmation(true);}
+   try{scannerCommand(state,rows,{mode,bank,warehouse,rep,action,note,dueDate,evidence});if(draft&&rows.length!==draft.count)throw Error('Scan the exact quantity requested');setError(null);setConfirmation(true);}
    catch(e){setError({message:(e as Error).message});}
  }}>{t('Review movement')}</button></>}
  </fieldset>}</section>

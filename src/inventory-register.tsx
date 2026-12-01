@@ -1,7 +1,7 @@
 import React from 'react';
 import {ArrowUpRight, Download, Package, Search} from 'lucide-react';
 import {t} from './i18n';
-import {type Device, type State} from './engine';
+import {labels,type Device, type State} from './engine';
 import LastActionFilter,{type ActionDateFilter} from './last-action-filter';
 import {InventoryScopeControls, flagLabels, statusTitle} from './inventory-controls';
 import {filterInventory, inventoryStatus, inventoryStatuses, type InventoryFilter, type InventoryIndex, type InventoryScope, type InventoryStatus, type StockFlag} from './inventory-model';
@@ -22,7 +22,7 @@ function inventoryReportRows(rows:Device[],index:InventoryIndex,location:(device
   return [headers.map(t),...rows.map(device=>{
     const representative=index.reps.get(device.rep);
     const request=index.latestRequest.get(device.id);
-    return [device.tid,device.serial,device.model,t(device.bank),statusTitle(inventoryStatus(device)),location(device),
+    return [device.tid,device.serial,device.model,t(device.bank),t(labels[device.status]||statusTitle(inventoryStatus(device))),location(device),
       t(representative?.region||''),representative?.city,t(index.latestApproval.get(device.id)||''),
       t(device.condition.charger?'Included':'Missing'),t(device.condition.screen),device.condition.damage,device.serials.join(' | '),
       device.updated,request?requestCode(request):''];
@@ -105,7 +105,7 @@ export default function InventoryRegister({
           onChange={event=>toggle([device.id],event.target.checked)}/></td>
         <td data-label={t('Terminal / serial')}><button className="textbutton mono" onClick={()=>openDevice(device.id)}>{device.tid}</button><small className="mono" dir="ltr">{device.serial}</small></td>
         <td data-label={t('Model & bank')}><b>{device.model}</b><small>{t(device.bank)}</small></td>
-        <td data-label={t('Status')}><span className={'badge '+device.status}>{statusTitle(inventoryStatus(device))}</span>
+        <td data-label={t('Status')}><span className={'badge '+device.status}>{t(labels[device.status]||statusTitle(inventoryStatus(device)))}</span>
         </td>
         <td data-label={t('Custodian / Location')}>{location(device)}<small>{[representative?.region&&t(representative.region),representative?.city].filter(Boolean).join(' · ')}</small></td>
         <td data-label={t('Condition')}>{t(device.condition.screen)}<small>{t(device.condition.charger?'Charger included':'Charger missing')}</small></td>

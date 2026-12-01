@@ -1,3 +1,4 @@
+import {incidentEvidence,incidentTitles,isIncident,isStopped,type IncidentEvidence} from './device-incidents';
 import {isFinance, isBankReceipt, isBankRequest, isBankReturn, matchAllocationScans, mayDecideMovement,
  directServiceMovement, mayCheckAllocation, mayPrepareAllocation, mayReviewAllocation, movementAllowed, movementReviewers, serialKey, visibleNotices,
  type NoticeKind, type WorkflowNotice} from './workflow-rules';
@@ -8,7 +9,7 @@ export function currentCondition(value:Condition):Condition{
  return value.screen==='Cracked'?{...value,screen:'Broken'}:value;
 }
 export type ServiceRecord={status:'open'|'unrepaired'|'repaired';sentAt?:string;dueDate?:string;resolvedAt?:string;receipt?:ServiceReceipt;note?:string};
-export type Device={service?:ServiceRecord;id:string;tid:string;serial:string;model:string;bank:string;warehouse:string;rep:string;status:string;condition:Condition;archived:boolean;created:string;updated:string;serials:string[]};
+export type Device={incident?:IncidentEvidence;service?:ServiceRecord;id:string;tid:string;serial:string;model:string;bank:string;warehouse:string;rep:string;status:string;condition:Condition;archived:boolean;created:string;updated:string;serials:string[]};
 export type Rep={id:string;name:string;region:string;code?:string;phone?:string;city?:string};
 export type ManagerRole='DeviceManagers'|'OperationsManagers'|'FinanceManagers'|'FinanceLead'|'FinanceOfficer'|'Owner';
 import {permitted,commandPermission,type Permission,type WorkspacePage} from './account-permissions';
@@ -24,8 +25,8 @@ export type Allocation={rep:string;bank?:string;reviewRole?:ManagerRole;count:nu
 export type CustodyRequest={staffRole?:string;id:string;code?:string;flow?:'bank'|'movement';allocation?:Allocation;at:string;actor:string;actorId:string;actorCode?:string;role:ManagerRole;status:DecisionStatus|'mixed';command:any;changes:Change[];decision?:Decision};
 export type State={devices:Device[];events:Event[];reps:Rep[];regions:string[];banks:string[];warehouses:string[];requests?:CustodyRequest[];roleWorkflow?:boolean;requestSequence?:number;notices?:WorkflowNotice[]};
 export const emptyState=():State=>({devices:[],events:[],reps:[],regions:['Central','Western','Eastern','Southern','Northern'],banks:['SNB','Al Rajhi'],warehouses:['Main warehouse']});
-export const labels:Record<string,string>={warehouse:'In warehouse',assigned:'With representative',maintenance:'Under maintenance',terminated:'Terminated'};
-export const actions:Record<string,string>={assign:'Assign from warehouse',warehouse:'Return to warehouse',maintenance:'Send to maintenance',repair:'Receive from maintenance',repairFailed:'Record unsuccessful repair',terminate:'Return to bank',inspect:'Update condition',archive:'Move to trash',restore:'Restore device'};
+export const labels:Record<string,string>={...incidentTitles,serviceDamaged:'Damaged after service',outOfService:'Out of service',warehouse:'In warehouse',assigned:'With representative',maintenance:'Under maintenance',terminated:'Terminated'};
+export const actions:Record<string,string>={...incidentTitles,reopen:'Reopen stopped device',assign:'Assign from warehouse',warehouse:'Return to warehouse',maintenance:'Send to maintenance',repair:'Receive from maintenance',repairFailed:'Record unsuccessful repair',terminate:'Return to bank',inspect:'Update condition',archive:'Move to trash',restore:'Restore device'};
 function must(v:any,msg:string):asserts v {if(!v)throw Error(msg)}
 function str(v:any,max=150){must(typeof v==='string','Invalid text field');must(v.length<=max,'Text is too long');return v.trim()}
 function condition(v:any):Condition{must(v&&typeof v.charger==='boolean','Record charger status');must(['Good','Broken'].includes(v.screen),'Select screen condition');return {charger:v.charger,screen:v.screen,damage:str(v.damage,1000)}}
@@ -98,6 +99,16 @@ function execute(source:State,c:any,actor:string):State{
  for(const replacement of replacements)must(replacement&&c.ids.includes(replacement.id),'Replacement device not selected');
  for(const id of c.ids){const d=s.devices.find(d=>d.id===id);must(d,'Device not found');const before=structuredClone(d);
   must(c.action==='restore'?d.archived:!d.archived,'Device is in trash or already restored');
+  if(isStopped(d.status))must(c.action==='reopen','This device is stopped.');
+  if(c.action==='reopen'){
+   must(isStopped(d.status)&&s.warehouses.includes(c.warehouse),'Select a stopped device and destination warehouse.');
+   d.status='warehouse';d.warehouse=c.warehouse;d.rep='';delete d.incident;
+  }
+  if(isIncident(c.action)){
+   must(['warehouse','assigned','maintenance'].includes(d.status),'This device is stopped.');
+   d.incident=incidentEvidence(c.action,c.evidence);d.status=c.action;d.rep='';d.warehouse='';
+   if(before.status==='maintenance'&&d.service)d.service.resolvedAt=now;
+  }
   if(!['archive','restore'].includes(c.action))must(d.status!=='terminated','Terminated devices cannot be moved');
   if(c.action==='assign'){must(d.status==='warehouse','Return the device to the warehouse before assigning it to a representative');must(s.reps.some(r=>r.id===c.rep),'Select representative');must(c.rep!==d.rep,'Device is already with this representative');d.rep=c.rep;d.warehouse='';d.status='assigned';}
   if(c.action==='warehouse'){must(d.status==='assigned','Only assigned devices can be returned; use Receive from maintenance for repairs');must(s.warehouses.includes(c.warehouse),'Select warehouse');d.status='warehouse';d.rep='';d.warehouse=c.warehouse;}
@@ -136,7 +147,7 @@ function execute(source:State,c:any,actor:string):State{
   if(c.action==='terminate'){d.status='terminated';d.rep='';d.warehouse='';}
   if(c.action==='archive')d.archived=true;
   if(c.action==='restore')d.archived=false;
-  if(!['archive','restore'].includes(c.action)){
+  if(!isIncident(c.action)&&!['archive','restore','reopen'].includes(c.action)){
    d.condition=deviceCondition(c.conditions,id)??(s.roleWorkflow&&c.action==='terminate'?d.condition:cond);
   }
   d.updated=now;log(actions[c.action],before,d,note);
@@ -153,7 +164,7 @@ const lower=(value:string)=>value.toLowerCase();
 // received from a client as authority for approval.
 function commandData(c:any){
  if(c.type==='intake')return {type:c.type,bankReference:c.bankReference?str(c.bankReference):undefined,receivedOn:c.receivedOn,action:c.action,rep:c.rep,dueDate:c.dueDate,rows:c.rows?.map((r:any)=>({tid:r?.tid,serial:r?.serial,model:r?.model})),bank:c.bank,warehouse:c.warehouse,condition:c.condition,conditions:c.conditions,note:c.note||''};
- return {type:c.type,action:c.action,dueDate:c.dueDate,ids:c.ids,...(c.receipts&&['repair','repairFailed'].includes(c.action)?{receipts:Object.fromEntries(Object.entries(c.receipts).map(([id,value])=>[id,validateReceipt(value)]))}:{}),replacements:c.replacements,rep:c.rep,warehouse:c.warehouse,serial:c.serial,condition:c.condition,conditions:c.conditions,note:c.note||''};
+ return {type:c.type,action:c.action,dueDate:c.dueDate,ids:c.ids,...(isIncident(c.action)?{evidence:incidentEvidence(c.action,c.evidence)}:{}),...(c.receipts&&['repair','repairFailed'].includes(c.action)?{receipts:Object.fromEntries(Object.entries(c.receipts).map(([id,value])=>[id,validateReceipt(value)]))}:{}),replacements:c.replacements,rep:c.rep,warehouse:c.warehouse,serial:c.serial,condition:c.condition,conditions:c.conditions,note:c.note||''};
 }
 function audit(s:State,r:CustodyRequest,phase:'requested'|'approved'|'rejected',identity:Identity&{role:ManagerRole},reason:string){
  const at=new Date().toISOString();
@@ -438,8 +449,9 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
  const changes=propose(s,[command],identity);
  reserveChanges(s,changes);
  const request:CustodyRequest={...identifyRequest(s,identity),command:structuredClone(command),changes};
- if(command.type==='action'&&directServiceMovement(s,identity,command.action)){
-  const decision=decisionBy(identity,'Recorded directly by Operations');
+ const ownerRecovery=s.roleWorkflow&&identity.role==='Owner'&&['restore','reopen'].includes(command.action);
+ if(command.type==='action'&&(directServiceMovement(s,identity,command.action)||ownerRecovery)){
+  const decision=decisionBy(identity,ownerRecovery?command.note:'Recorded directly by Operations');
   applySelected(s,request,[command],changes,identity,decision.at);
   request.status='approved';request.flow='movement';request.decision=decision;
   for(const change of changes){change.status='approved';change.decision=decision;}

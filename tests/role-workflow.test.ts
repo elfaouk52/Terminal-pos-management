@@ -322,3 +322,37 @@ test('bank receipt date, reference and per-device conditions survive peer approv
  assert.equal(approved.notices.find(n=>n.kind==='bankReview').readBy.includes(officer.id),true);
  assert.equal(approved.notices.find(n=>n.kind==='bankReceived').readBy?.includes(operations.id)??false,false);
 });
+
+test('approving a movement reconstructs identity from the confirmed device',()=>{
+  const s=stock(), device=s.devices[0];
+  const pending=act(s,{type:'action',action:'assign',ids:[device.id],rep:rep.id,condition:good,note:'Handover'},officer);
+  Object.assign(current(pending).changes[0].after,{model:'wrong model',bank:'wrong bank',tid:'wrong tid',serial:'wrong serial'});
+  const next=approve(pending);
+  const moved=next.devices.find(d=>d.id===device.id)!;
+  assert.deepEqual([moved.model,moved.bank,moved.tid,moved.serial],[device.model,device.bank,device.tid,device.serial]);
+  assert.equal(moved.rep,rep.id);
+  assert.equal(current(next).changes[0].after.model,device.model);
+});
+for(const [action,evidence] of [
+  ['lost',{emailSent:true,emailSender:'Operations',emailAt:'2026-01-01T09:00:00+03:00'}],
+  ['stolen',{policeReport:'POL-7'}],['destroyed',{received:true}],
+] as const){
+  test(action+' requires evidence and Finance approval before stopping a device',()=>{
+    const s=stock(),d=s.devices[0], command={type:'action',action,ids:[d.id],condition:good,note:'Incident report'};
+    assert.throws(()=>act(s,command,operations),/Confirm|Enter/);
+    const pending=act(s,{...command,evidence},operations);
+    assert.equal(pending.devices[0].status,'warehouse');
+    assert.equal(reject(pending).devices[0].status,'warehouse');
+    assert.throws(()=>approve(pending,operations2),/designated approver/);
+    const approved=approve(pending,officer);
+    assert.equal(approved.devices[0].status,action);
+    assert.deepEqual([approved.devices[0].rep,approved.devices[0].warehouse],['','']);
+    const move={type:'action',action:'assign',ids:[d.id],rep:rep.id,condition:good,note:'Hand over'};
+    assert.throws(()=>act(approved,move,lead),/stopped/);
+    const reopen={...move,action:'reopen',warehouse:'Main warehouse',note:'Owner exception after investigation'};
+    assert.throws(()=>act(approved,reopen,lead),/role cannot/);
+    const recovered=act(approved,reopen,owner);
+    assert.equal(recovered.devices[0].status,'warehouse');
+    assert.equal(current(recovered).decision.reason,reopen.note);
+  });
+}

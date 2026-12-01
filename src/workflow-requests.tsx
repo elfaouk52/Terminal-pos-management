@@ -1,3 +1,4 @@
+import {IncidentSummary} from './incident-fields';
 import {actorDisplay,ActorLabel} from './actor-display';
 import {roleTitle} from './account-permissions';
 import {useEffect, useId, useRef, useState} from 'react';
@@ -182,6 +183,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
     <div className="request-details-body">
       <p>{t('Requested by')} <ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi> · <bdi>{date(request.at)}</bdi>{representative&&<> · {t('Representative')} {t(representative.name)} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
       {state.roleWorkflow&&!a&&request.status==='pending'&&<p>{request.actorId===identity?.id&&<>{t('You submitted this request.')} </>}{reviewerLabel(request,state)}</p>}
+      <IncidentSummary value={request.command.evidence}/>
       {request.command.note&&<p>{t(request.command.note)}</p>}
       {request.decision&&<p>{t('Decision by')} <ActorLabel record={request.decision}/> · {t('Account code')}: <bdi>{request.decision.actorCode||'—'}</bdi> · <bdi>{date(request.decision.at)}</bdi>{decisionReason&&<> · {t(decisionReason)}</>}</p>}
       {isBankReceipt(request)&&<p>{t('Bank receipt date')} · {request.command.receivedOn||t('Not recorded')}{request.command.bankReference&&<> · {t('Bank document reference')} · <bdi>{request.command.bankReference}</bdi></>}</p>}

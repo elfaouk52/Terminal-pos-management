@@ -36,6 +36,7 @@ const categories=[['all','All types'],['maintenance','Maintenance'],['update','D
 export function requestKind(command:CustodyRequest['command']){
  const action=command.action;
  if(['maintenance','repair','repairFailed'].includes(action))return 'maintenance';
+ if(['lost','stolen','destroyed','reopen'].includes(action))return 'update';
  if(action==='inspect')return 'update';
  if(['assign','warehouse','terminate'].includes(action))return action;
  return command.type==='intake'?'intake':'other';

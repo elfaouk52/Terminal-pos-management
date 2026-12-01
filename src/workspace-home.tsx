@@ -9,10 +9,10 @@ import {requestCode} from './workflow-rules';
 import {requestKind} from './requests';
 
 export const custodyColors: Record<InventoryStatus,string> = {
-  warehouse:'#396dc1', assigned:'#0c8173', maintenance:'#c58b08', terminated:'#74837c', other:'#c3433a',
+  warehouse:'#396dc1', assigned:'#0c8173', maintenance:'#c58b08', terminated:'#74837c', stopped:'#c3433a', other:'#635a71',
 };
 
-const custodyStages=['warehouse','assigned','maintenance','terminated','other'] as const;
+const custodyStages=['warehouse','assigned','maintenance','terminated','stopped','other'] as const;
 const kindTitle: Record<string,string> = {
   intake:'Bank intake', assign:'Assign to representative', terminate:'Return to bank',
   warehouse:'Warehouse return', maintenance:'Maintenance', update:'Device update', other:'Other',
@@ -96,7 +96,7 @@ export default function WorkspaceHome({
             <div><strong>{number(trackedCount)}</strong><small>{t('Devices')}</small></div>
           </div>
           <div className="mobile-distribution" aria-hidden="true">{custodyStages.filter(status=>stock.status[status]>0).map(status=><i key={status} style={{flex:stock.status[status],background:custodyColors[status]}}/>)}</div>
-          <div className="custody-legend">{custodyStages.filter(status=>status!=='other'||stock.status.other>0).map(status=>
+          <div className="custody-legend">{custodyStages.filter(status=>!['other','stopped'].includes(status)||stock.status[status]>0).map(status=>
             <button key={status} onClick={()=>inventory({status})}>
               <i style={{background:custodyColors[status]}}/>{statusTitle(status)}<strong>{stock.status[status]}</strong>
             </button>)}</div>

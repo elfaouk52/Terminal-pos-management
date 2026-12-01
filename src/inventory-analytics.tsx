@@ -17,15 +17,15 @@ export default function InventoryAnalytics({state,index,inventory,activity}: {
   const [scope,setScope]=useState<InventoryScope>({});
   const [dimension,setDimension]=useState<InventoryDimension>('bank');
   const devices=filterInventory(state.devices,index,{scope});
-  const breakdown=inventoryGroups(devices,index,dimension);
+  const breakdown=inventoryGroups(devices,index,dimension,dimension==='bank'?(scope.bank?[scope.bank]:state.banks):[]);
   const total=stockSummary(devices,index);
   const showOther=total.status.other>0;
   const headings=[dimensionLabels[dimension],'Devices in company custody','In warehouse','With representative','Under maintenance',
-    'Returned to bank',...(showOther?['Unclassified status']:[]),'Chargers','Missing charger','Damaged devices','Overdue maintenance','Reserved by open requests'];
+    'Returned to bank',...(total.status.stopped?['Stopped devices']:[]),...(showOther?['Unclassified status']:[]),'Chargers','Missing charger','Damaged devices','Overdue maintenance','Reserved by open requests'];
 
   function figures(row:typeof total) {
     return [row.inCustody,row.status.warehouse,row.status.assigned,row.status.maintenance,row.status.terminated,
-      ...(showOther?[row.status.other]:[]),row.chargers,row.missingChargers,row.damaged,row.overdue,row.reserved];
+      ...(total.status.stopped?[row.status.stopped]:[]),...(showOther?[row.status.other]:[]),row.chargers,row.missingChargers,row.damaged,row.overdue,row.reserved];
   }
   return <div className="operations-home">
     <section className="panel inventory-analysis">

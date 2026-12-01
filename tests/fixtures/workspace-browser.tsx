@@ -50,7 +50,7 @@ async function exercise(){
     history.click();await until(()=>one('.receipt-summary')?.textContent?.includes('Tested and replaced connector'));
     await navigate('Device register',true);
     await click('Request allocation','.headingactions button');
-    await until(()=>one('[role="dialog"] select'));
+    await until(()=>one('dialog[open] select'));
   }else{
     await navigate('Device register',false);await click('Receive devices','.headingactions button');
     await click('Bulk intake');
