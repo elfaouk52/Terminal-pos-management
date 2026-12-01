@@ -1,15 +1,16 @@
+import ScrollableTable from './scrollable-table';
 import React, {useState} from 'react';
 import {t} from './i18n';
-import type {State} from './engine';
+import {confirmedMovement,type State} from './engine';
 import LastActionFilter, {noActionDateFilter, type ActionDateFilter} from './last-action-filter';
-import {actionDateRange} from './last-action-date';
+import {actionDateRange,type DateRange} from './last-action-date';
 import ReportExport from './report-export';
 import {dimensionLabels, dimensionTitle, InventoryScopeControls, movementTitle, statusTitle} from './inventory-controls';
 import {filterInventory, inventoryDimensions, inventoryGroups, movementAnalysis, movementType, movementTypes, stockSummary,
   type InventoryDimension, type InventoryIndex, type InventoryScope, type MovementType} from './inventory-model';
 import type {StockFocus} from './workspace-home';
 
-export type ActivityFocus = {dates?:ActionDateFilter;bank?:string;type?:MovementType;confirmed?:boolean;device?:string;request?:string};
+export type ActivityFocus = {dates?:ActionDateFilter;reportRange?:DateRange;bank?:string;type?:MovementType;confirmed?:boolean;device?:string;request?:string};
 
 export default function InventoryAnalytics({state,index,inventory,activity}: {
   state:State;index:InventoryIndex;inventory:(focus:StockFocus)=>void;activity:(filter:ActivityFocus)=>void;
@@ -17,19 +18,20 @@ export default function InventoryAnalytics({state,index,inventory,activity}: {
   const [scope,setScope]=useState<InventoryScope>({});
   const [dimension,setDimension]=useState<InventoryDimension>('bank');
   const devices=filterInventory(state.devices,index,{scope});
-  const breakdown=inventoryGroups(devices,index,dimension);
+  const breakdown=inventoryGroups(devices,index,dimension,dimension==='bank'?(scope.bank?[scope.bank]:state.banks):[]);
   const total=stockSummary(devices,index);
   const showOther=total.status.other>0;
   const headings=[dimensionLabels[dimension],'Devices in company custody','In warehouse','With representative','Under maintenance',
-    'Returned to bank',...(showOther?['Unclassified status']:[]),'Chargers','Missing charger','Damaged devices','Overdue maintenance','Reserved by open requests'];
+    'Returned to bank',...(total.status.stopped?['Stopped devices']:[]),...(showOther?['Unclassified status']:[]),'Chargers','Missing charger','Damaged devices','Overdue maintenance','Reserved by open requests'];
 
   function figures(row:typeof total) {
     return [row.inCustody,row.status.warehouse,row.status.assigned,row.status.maintenance,row.status.terminated,
-      ...(showOther?[row.status.other]:[]),row.chargers,row.missingChargers,row.damaged,row.overdue,row.reserved];
+      ...(total.status.stopped?[row.status.stopped]:[]),...(showOther?[row.status.other]:[]),row.chargers,row.missingChargers,row.damaged,row.overdue,row.reserved];
   }
   return <div className="operations-home">
     <section className="panel inventory-analysis">
       <div className="sectionhead"><div><h2>{t('Current inventory analysis')}</h2>
+        <p className="results-count" role="status">{devices.length} {t('Matching devices')}</p>
         <p>{t('Confirmed custody balances and condition at the time of viewing.')}</p></div>
         <ReportExport filename="arrab-inventory-analysis.xlsx" title="Inventory analysis" count={breakdown.length}
           getRows={()=>[headings.map(t),...breakdown.map(row=>[dimensionTitle(index,dimension,row.value),...figures(row)]),[t('Total'),...figures(total)]]}/>
@@ -42,13 +44,13 @@ export default function InventoryAnalytics({state,index,inventory,activity}: {
         {Object.keys(scope).length>0&&<button onClick={()=>setScope({})}>{t('Clear inventory filters')}</button>}
         <button onClick={()=>inventory({scope})}>{t('Open matching inventory')}</button>
       </div>
-      </div><div className="tablewrap"><table>
+      </div><ScrollableTable label="Current inventory analysis"><table>
         <thead><tr>{headings.map(heading=><th key={heading} scope="col">{t(heading)}</th>)}</tr></thead>
         <tbody>{breakdown.map(row=>{
           const focused={...scope,[dimension]:row.value};
           const statusCells=[
             ['warehouse',row.status.warehouse],['assigned',row.status.assigned],['maintenance',row.status.maintenance],['terminated',row.status.terminated],
-            ...(showOther?[['other',row.status.other] as const]:[]),
+            ...(total.status.stopped?[['stopped',row.status.stopped] as const]:[]),...(showOther?[['other',row.status.other] as const]:[]),
           ] as const;
           return <tr key={row.value}>
             <th scope="row"><button className="textbutton" onClick={()=>inventory({scope:focused})}>{dimensionTitle(index,dimension,row.value)}</button></th>
@@ -59,8 +61,8 @@ export default function InventoryAnalytics({state,index,inventory,activity}: {
           </tr>;
         })}</tbody>
         {breakdown.length>0&&<tfoot><tr><th scope="row">{t('Total')}</th>{figures(total).map((value,index)=><td key={headings[index+1]}>{value}</td>)}</tr></tfoot>}
-      </table></div>
-      {!breakdown.length&&<p className="operations-empty operations-section-body">{t('No inventory matches these filters')}</p>}
+      </table></ScrollableTable>
+      {!devices.length&&<p className="operations-empty operations-section-body">{t(index.tracked.length?'No inventory matches these filters':'No devices')}</p>}
     </section>
     <ConfirmedActivity state={state} activity={activity}/>
   </div>;
@@ -72,6 +74,8 @@ function ConfirmedActivity({state,activity}: {state:State;activity:(filter:Activ
   const range=actionDateRange(dates.period,dates.from,dates.to,Date.now());
   const ready=dates.period!=='custom'||!!range;
   const events=ready?movementAnalysis(state.events,range,bank):[];
+  const hasConfirmed=state.events.some(confirmedMovement);
+  const activeFilters=!!bank||dates.period!=='all';
   const counts=new Map<MovementType,number>();
   for(const event of events){
     const type=movementType(event);
@@ -91,13 +95,15 @@ function ConfirmedActivity({state,activity}: {state:State;activity:(filter:Activ
       <label>{t('Bank')}<select value={bank} onChange={event=>setBank(event.target.value)}>
         <option value="">{t('All banks')}</option>{banks.map(value=><option key={value} value={value}>{t(value)}</option>)}
       </select></label>
-      <button disabled={!ready||!events.length} onClick={()=>activity({dates,bank,confirmed:true})}>{t('Open confirmed movements')} ({events.length})</button>
+      <button disabled={!ready||!events.length} onClick={()=>activity({dates,reportRange:range??undefined,bank,confirmed:true})}>{t('Open confirmed movements')} ({events.length})</button>
+      {activeFilters&&hasConfirmed&&<button onClick={()=>{setBank('');setDates(noActionDateFilter);}}>{t('Clear filters')}</button>}
     </div>
     </div><div className="operations-section-body activity-bars">
+      <span className="results-count" role="status">{t('Movement count')} · {events.length}</span>
       {!ready&&<p className="operations-empty">{t('Choose both dates to analyze this period')}</p>}
-      {ready&&!events.length&&<p className="operations-empty">{t('No confirmed movements in this period')}</p>}
+      {ready&&!events.length&&<p className="operations-empty">{t(hasConfirmed?'No confirmed movements in this period':'No confirmed movements yet.')}</p>}
       {events.length>0&&summary.filter(row=>row.count).map(row=>
-        <button key={row.type} className="activity-bar-row" onClick={()=>activity({dates,bank,type:row.type,confirmed:true})}>
+        <button key={row.type} className="activity-bar-row" onClick={()=>activity({dates,reportRange:range??undefined,bank,type:row.type,confirmed:true})}>
           <span>{movementTitle(row.type)}</span>
           <span className="activity-bar" aria-hidden="true"><i style={{width:(row.count/max*100)+'%'}}/></span>
           <strong>{row.count}</strong>

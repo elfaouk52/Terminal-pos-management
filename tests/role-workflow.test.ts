@@ -234,7 +234,7 @@ test('Operations records maintenance dispatch and receipt directly while retaini
   const {s,requestId}=reviewedAllocation();
   const assigned=act(s,{type:'confirmAllocation',requestId,scans:['00001','00002'],excluded:[]},operations);
   const id=assigned.devices[0].id;
-  const dispatch={type:'action',action:'maintenance',ids:[id],note:'Repair ticket',condition:good};
+  const dispatch={type:'action',action:'maintenance',ids:[id],note:'Repair ticket',dueDate:'2027-01-10',condition:good};
   assert.throws(()=>act(assigned,dispatch,lead),/role cannot/);
   assert.throws(()=>act(assigned,dispatch,{...operations,permissions:[]}),/disabled/);
   const servicing=act(assigned,dispatch,operations);
@@ -242,11 +242,15 @@ test('Operations records maintenance dispatch and receipt directly while retaini
   assert.equal(servicing.devices[0].rep,rep.id);
   assert.equal(current(servicing).status,'approved');
   assert.equal(servicing.notices.length,assigned.notices.length);
-  const received=act(servicing,{...dispatch,action:'repair',serial:'replacement'},operations2);
+  const receipts={[id]:{work:'Replaced board',operating:'working',costSar:75.25}};
+  assert.throws(()=>act(servicing,{...dispatch,action:'repair'},operations2),/repair result/);
+  assert.throws(()=>act(servicing,{...dispatch,receipts,action:'repair',serial:'replacement'},operations2),/owner identity correction/);
+  const received=act(servicing,{...dispatch,receipts,action:'repair'},operations2);
+  assert.deepEqual(received.events[0].after.service.receipt,receipts[id]);
   assert.equal(received.devices[0].status,'assigned');
   assert.equal(received.devices[0].rep,rep.id);
   assert.equal(received.devices[0].warehouse,'');
-  assert.equal(received.devices[0].serial,'replacement');
+  assert.equal(received.devices[0].serial,assigned.devices[0].serial);
   assert.equal(received.devices[0].tid,assigned.devices[0].tid);
   assert.equal(received.events[0].actorId,operations2.id);
   assert.equal(received.events[0].phase,'approved');
@@ -254,7 +258,7 @@ test('Operations records maintenance dispatch and receipt directly while retaini
   // Older maintenance rows had no custody fields; recover the origin from their dispatch audit.
   const legacy=structuredClone(servicing);
   legacy.devices[0].rep='';
-  assert.equal(act(legacy,{...dispatch,action:'repair'},operations2).devices[0].rep,rep.id);
+  assert.equal(act(legacy,{...dispatch,receipts,action:'repair'},operations2).devices[0].rep,rep.id);
 });
 
 for(const action of ['warehouse','terminate'] as const){
@@ -306,3 +310,81 @@ for(const [sender,peer] of [[lead,officer],[officer,lead]]){
   }
  });
 }
+
+test('bank receipt date, reference and per-device conditions survive peer approval',()=>{
+ const file={...intake,receivedOn:'2026-11-25',bankReference:'B-005',conditions:{'00001':{...good,charger:false,screen:'Broken'}}};
+ assert.throws(()=>act(state(),{...file,receivedOn:'2026-11-31'},lead),/receipt date/);
+ const pending=act(state(),file,lead),request=current(pending);
+ assert.equal(pending.devices.length,0);
+ const approved=act(pending,{type:'approve',requestId:request.id},officer);
+ assert.equal(current(approved).command.receivedOn,'2026-11-25');
+ assert.equal(current(approved).command.bankReference,'B-005');
+ assert.equal(approved.devices.find(d=>d.serial==='00001').condition.screen,'Broken');
+ assert.equal(approved.notices.find(n=>n.kind==='bankReview').readBy.includes(officer.id),true);
+ assert.equal(approved.notices.find(n=>n.kind==='bankReceived').readBy?.includes(operations.id)??false,false);
+});
+
+test('approving a movement reconstructs identity from the confirmed device',()=>{
+  const s=stock(), device=s.devices[0];
+  const pending=act(s,{type:'action',action:'assign',ids:[device.id],rep:rep.id,condition:good,note:'Handover'},officer);
+  Object.assign(current(pending).changes[0].after,{model:'wrong model',bank:'wrong bank',tid:'wrong tid',serial:'wrong serial'});
+  const next=approve(pending);
+  const moved=next.devices.find(d=>d.id===device.id)!;
+  assert.deepEqual([moved.model,moved.bank,moved.tid,moved.serial],[device.model,device.bank,device.tid,device.serial]);
+  assert.equal(moved.rep,rep.id);
+  assert.equal(current(next).changes[0].after.model,device.model);
+});
+for(const [action,evidence] of [
+  ['lost',{emailSent:true,emailSender:'Operations',emailAt:'2026-01-01T09:00:00+03:00'}],
+  ['stolen',{policeReport:'POL-7'}],['destroyed',{received:true}],
+] as const){
+  test(action+' requires evidence and Finance approval before stopping a device',()=>{
+    const s=stock(),d=s.devices[0], command={type:'action',action,ids:[d.id],condition:good,note:'Incident report'};
+    assert.throws(()=>act(s,command,operations),/Confirm|Enter/);
+    const pending=act(s,{...command,evidence},operations);
+    assert.equal(pending.devices[0].status,'warehouse');
+    assert.equal(reject(pending).devices[0].status,'warehouse');
+    assert.throws(()=>approve(pending,operations2),/designated approver/);
+    const approved=approve(pending,officer);
+    assert.equal(approved.devices[0].status,action);
+    assert.deepEqual([approved.devices[0].rep,approved.devices[0].warehouse],['','']);
+    const move={type:'action',action:'assign',ids:[d.id],rep:rep.id,condition:good,note:'Hand over'};
+    assert.throws(()=>act(approved,move,lead),/stopped/);
+    const reopen={...move,action:'reopen',warehouse:'Main warehouse',note:'Owner exception after investigation'};
+    assert.throws(()=>act(approved,reopen,lead),/role cannot/);
+    const recovered=act(approved,reopen,owner);
+    assert.equal(recovered.devices[0].status,'warehouse');
+    assert.equal(current(recovered).decision.reason,reopen.note);
+  });
+}
+
+test('only the owner can correct identity, with a reason, no open request, and an audit snapshot',()=>{
+  const s=stock(),d=s.devices[0];
+  const c={type:'correctIdentity',id:d.id,expectedUpdated:d.updated,values:{...d,model:'Confirmed model'},reason:'Verified bank delivery note'};
+  assert.throws(()=>act(s,c,lead),/Only the owner/);
+  assert.throws(()=>act(s,{...c,reason:''},owner),/reason/);
+  assert.throws(()=>act(s,{...c,values:{...c.values,serial:s.devices[1].serial}},owner),/in use/);
+  const staged=act(s,{type:'action',action:'inspect',ids:[d.id],condition:good,note:'Check screen'},officer);
+  assert.throws(()=>act(staged,c,owner),/pending request/);
+  const next=act(s,c,owner);
+  assert.equal(next.events[0].before.model,d.model);
+  assert.equal(next.events[0].after.model,'Confirmed model');
+  assert.equal(next.events[0].note,c.reason);
+  assert.equal(next.devices[0].status,d.status);
+});
+
+test('failed service closes the visit directly with a reason and final disposition',()=>{
+ const s=stock(),d=s.devices[0], command={type:'action',ids:[d.id],action:'maintenance',condition:{...good,charger:false},note:'Ticket'};
+ assert.throws(()=>act(s,command,operations),/return date/);
+ const sent=act(s,{...command,dueDate:'2026-12-10'},operations);
+ assert.equal(sent.devices[0].service.dispatchCondition.charger,false);
+ const failure={...command,action:'repairFailed',receipts:{[d.id]:{work:'Board failure',operating:'faulty',costSar:null}},note:'Parts unavailable'};
+ assert.throws(()=>act(sent,failure,operations),/disposition/);
+ for(const disposition of ['outOfService','serviceDamaged']){
+   const closed=act(sent,{...failure,disposition},operations);
+   assert.equal(closed.devices[0].status,disposition);
+   assert.ok(closed.devices[0].service.resolvedAt);
+   assert.equal(current(closed).status,'approved');
+   assert.equal(closed.notices?.length,sent.notices?.length);
+ }
+});

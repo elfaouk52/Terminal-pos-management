@@ -28,11 +28,11 @@ export type StaffRole = keyof typeof staffTitles;
 export const isStaffRole = (role:unknown):role is StaffRole =>
   typeof role==='string' && Object.hasOwn(staffTitles,role);
 
-export const workspacePages = ['Overview','Terminals','Assign','Maintenance','Representatives','Approvals','Movements','Reports','Trash'] as const;
+export const workspacePages = ['Overview','Terminals','Assign','Maintenance','Representatives','Approvals','Movements','Reports','Trash','Workspace settings'] as const;
 export type WorkspacePage = typeof workspacePages[number];
 
 export function canOpenPage(identity:{allowedPages?:WorkspacePage[]}|null|undefined,page:string) {
-  if(page==='Settings'||page==='Workspace settings')return true;
+  if(page==='Settings')return true;
   const available:readonly string[]=identity?.allowedPages??workspacePages;
   return available.includes(page);
 }

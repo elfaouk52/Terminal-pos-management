@@ -1,3 +1,4 @@
+import {ReceiptSummary} from './service-fields';
 import {actorDisplay,ActorLabel} from './actor-display';
 import {t,workspaceLocale} from './i18n';
 import React,{useState} from 'react';
@@ -15,6 +16,7 @@ function matchChange(s:State,e:Event){
 }
 export function requestStatus(s:State,e:Event){
  const {request,change}=matchChange(s,e);
+ if(e.action==='Device identity correction')return 'approved';
  return request&&change?itemStatus(request,change):request&&e.phase?(e.phase==='requested'?'pending':e.phase):e.repAfter?'Profile audit — no custody change':'Legacy — manual review';
 }
 export function movementRows(s:State,location:(d:Device)=>string,events=s.events,translate=(label:string)=>label){
@@ -35,6 +37,7 @@ const categories=[['all','All types'],['maintenance','Maintenance'],['update','D
 export function requestKind(command:CustodyRequest['command']){
  const action=command.action;
  if(['maintenance','repair','repairFailed'].includes(action))return 'maintenance';
+ if(['lost','stolen','destroyed','reopen'].includes(action))return 'update';
  if(action==='inspect')return 'update';
  if(['assign','warehouse','terminate'].includes(action))return action;
  return command.type==='intake'?'intake':'other';
@@ -56,6 +59,7 @@ export default function RequestPanel({requests,state,filter='all',identity,busy,
  return <div className="timeline"><div className="kind-filters" role="group" aria-label={t("Request type")}>{categories.map(([id,label])=><button key={id} aria-pressed={kind===id} onClick={()=>{setKind(id);setSelected([])}}>{t(label)} ({byStatus.filter(row=>id==='all'||requestKind(row.r.command)===id).length})</button>)}</div>{eligible.length>0&&<section className="requestcard">
  <label><input type="checkbox" disabled={busy} checked={chosen.length===eligible.length} onChange={e=>setSelected(e.target.checked?eligible.map(row=>row.key):[])}/> {t("Select all eligible devices (")}{eligible.length})</label>
  <label>{t("Decision note (required for rejection)")}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+ {!chosen.length&&<small>{t('Select at least one pending device to decide.')}</small>}
  <button disabled={busy||!chosen.length} onClick={()=>submit('approve')}>{t("Approve and apply (")}{chosen.length})</button>
  <button disabled={busy||!chosen.length||!reason.trim()} onClick={()=>submit('reject')}>{t("Reject")}</button>
  </section>}
@@ -64,7 +68,7 @@ export default function RequestPanel({requests,state,filter='all',identity,busy,
  <h3>{r.command.type==='intake'?(r.command.action?t('Bank intake')+' · '+t(actions[r.command.action]||''):t('Bank intake')):t(actions[r.command.action]||'')} · {t(status)}</h3>
  <p>{t("Requested by")} <ActorLabel record={r}/> · {t('Account code')}: {r.actorCode||t('Code not recorded')} · {fmt(r.at)}</p>
  <button className="textbutton" onClick={()=>viewDevice(c.after.id)}>{c.after.tid}</button> · {c.before?location(c.before):t('New intake')} → {location(c.after)}
- <small>{t("Serial:")} {c.after.serial} {t("· Screen:")} {t(c.after.condition.screen)} {t("· Charger:")} {c.after.condition.charger?t('Included'):t('Missing')}</small><p>{r.command.note}</p>
+ <small>{t("Serial:")} {c.after.serial} {t("· Screen:")} {t(c.after.condition.screen)} {t("· Charger:")} {c.after.condition.charger?t('Included'):t('Missing')}</small><p>{t(r.command.note||'')}</p>{['repair','repairFailed'].includes(r.command.action)&&<ReceiptSummary receipt={c.after.service?.receipt}/>}
  {status==='pending'&&!state?.roleWorkflow&&<span className="pendingmark">{t("● Awaiting Finance or Operations approval — confirmed custody unchanged")}</span>}
  {decision&&<p>{t("Decision:")} <ActorLabel record={decision}/> · {t('Account code')}: {decision.actorCode||t('Code not recorded')} · {fmt(decision.at)}<br/>{decision.reason}</p>}
  </article>})}{!rows.length&&<div className="empty">{t("No requests in this status")}</div>}</div>

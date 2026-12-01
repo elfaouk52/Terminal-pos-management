@@ -62,3 +62,18 @@ time range. It excludes proposals, rejected actions, representative profile
 changes, and legacy decisions that only acknowledge an already-logged event.
 An action involving several devices contributes one movement for each device.
 Open a bar to inspect and export the corresponding events in the movement register.
+
+### Maintenance receipt and bank file review
+
+For a service receipt, record the work performed, the tested operating condition,
+and the handover reference. Each serial has its own physical condition and optional
+service reference. Enter the cost in SAR, use zero for a free repair, and leave
+the amount empty if the cost is unknown. The service visit is available in the
+device timeline and the maintenance workbook. Receiving a faulty device records
+its condition separately from its return to the original custodian.
+
+Use the Excel intake template for bank files. The review lists original file rows
+and validation errors before submission. Correct the source file and upload it
+again, then scan the serials and record each screen and charger. The physical
+receipt date and bank document reference are kept separately from the REQ code
+and approval time.

@@ -27,7 +27,7 @@ test('Arabic dashboard translates every navigation item and the empty inventory 
  const {createElement}=await import('react');
  const {renderToStaticMarkup}=await import('react-dom/server');
  const {default:Dashboard}=await import('../src/dashboard');
- const labels=['Overview','Terminals','Assign','Approvals','Movements','Maintenance','Representatives','Reports'];
+ const labels=['Overview','Device register','Approvals','Movements','Maintenance','Representatives','Reports'];
  try{
   setLanguage('ar');
   for(const label of [...labels,'Authenticated workspace','Keep custody, condition and every handover connected.','Your inventory starts here','Receive your first bank delivery to start tracking every terminal.','Cloud records · Private access']){

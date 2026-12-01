@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {emptyState} from '../src/engine.ts';
 const condition={charger:true,screen:'Good',damage:''};
 const intake={type:'intake',rows:[{tid:'001',serial:'S001',model:'N950'}],bank:'SNB',warehouse:'Main warehouse',condition,note:'DELIVERY-01'};
-const action=(s:any,a:string,extra:any={})=>applyCommand(s,{type:'action',ids:[s.devices[0].id],action:a,condition,note:'RECEIPT-01',...extra},'tester');
+const action=(s:any,a:string,extra:any={})=>applyCommand(s,{type:'action',ids:[s.devices[0].id],action:a,condition,note:'RECEIPT-01',...(a==='repair'?{receipts:{[s.devices[0].id]:{work:'Tested',operating:'working',costSar:0}}}:{}),...extra},'tester');
 test('full lifecycle preserves TID and complete replacement history',()=>{
  let s=applyCommand(emptyState(),intake,'tester');s=applyCommand(s,{type:'settings',kind:'reps',name:'Rep 1',region:'Central',code:'R1',phone:'0500000001',city:'Riyadh'},'tester');s=applyCommand(s,{type:'settings',kind:'reps',name:'Rep 2',region:'Western',code:'R2',phone:'0500000002',city:'Jeddah'},'tester');
  s=action(s,'assign',{rep:s.reps[0].id});s=action(s,'warehouse',{warehouse:'Main warehouse'});s=action(s,'assign',{rep:s.reps[1].id});

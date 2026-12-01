@@ -1,3 +1,4 @@
+import {approvalHash,approvalReference} from './workspace-routes';
 type Config={clientId:string;domain:string;region:string};
 let config:Config;let accessToken='';let expires=0;
 const encode=(a:Uint8Array)=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -7,16 +8,20 @@ export async function initialize(){
  const code=url.searchParams.get('code');
  if(code){
   const expected=sessionStorage.getItem('oauth-state'),verifier=sessionStorage.getItem('oauth-verifier');
+  const target=sessionStorage.getItem('oauth-request');sessionStorage.removeItem('oauth-request');
   sessionStorage.removeItem('oauth-state');sessionStorage.removeItem('oauth-verifier');history.replaceState({},'', '/');
   if(!expected||expected!==url.searchParams.get('state')||!verifier)throw Error('Invalid sign-in session. Please sign in again.');
   const response=await fetch(config.domain+'/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:config.clientId,code,redirect_uri:location.origin+'/',code_verifier:verifier})});
   if(!response.ok)throw Error('Unable to complete sign-in. Please retry.');
   const token=await response.json();accessToken=token.access_token;expires=Date.now()+token.expires_in*1000;
+  if(target)history.replaceState(null,'','/'+approvalHash(target));
  }
  return Boolean(accessToken);
 }
 export async function signIn(){
  const verifier=encode(crypto.getRandomValues(new Uint8Array(48))),state=encode(crypto.getRandomValues(new Uint8Array(24)));
+ const target=approvalReference(location.hash);
+ if(target)sessionStorage.setItem('oauth-request',target);else sessionStorage.removeItem('oauth-request');
  sessionStorage.setItem('oauth-state',state);sessionStorage.setItem('oauth-verifier',verifier);
  const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
  location.assign(config.domain+'/oauth2/authorize?'+new URLSearchParams({client_id:config.clientId,response_type:'code',scope:'openid email aws.cognito.signin.user.admin',redirect_uri:location.origin+'/',state,code_challenge:challenge,code_challenge_method:'S256'}));
