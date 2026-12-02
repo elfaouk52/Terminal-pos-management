@@ -4,9 +4,9 @@ import {signInToFixture} from './workspace-account';
 import Dashboard from '../../src/dashboard';
 import {setLanguage,t} from '../../src/i18n';
 import '../../src/style.css';
-import '../../src/brand.css';
 import '../../src/workflow-requests.css';
 import '../../src/inventory-workspace.css';
+import '../../src/brand.css';
 
 const pause=()=>new Promise(resolve=>setTimeout(resolve,30));
 async function until<T>(find:()=>T, step=find.toString()){
@@ -58,7 +58,7 @@ async function checkNavigation(mobile:boolean){
   await clickAtCenter(bell);await until(()=>one('.header-dropdown-panel'));await clickAtCenter(bell);
   for(const page of ['Device register','Maintenance']){
     await navigate(page,mobile);
-    await clickAtCenter(one('.notice.demo button')!);
+    await clickAtCenter(one('.notice.demo > button')!);
     await until(()=>one('.signed-in-user')?.textContent?.includes('QA-STAFF'),'company account restored');
     await until(()=>!one('.notice.demo')&&!!one('.headingactions button:not([disabled])')&&location.hash==='#/overview','exit to the company overview');
     await click('Explore demo');
@@ -110,6 +110,19 @@ async function exercise(){
   await click('Explore demo');
   const cards=Array.from(document.querySelectorAll('.operations-kpi'));
   if(cards.length!==5||getComputedStyle(one('.sidebar')!).backgroundColor!=='rgb(255, 255, 255)')throw Error('The inventory overview did not use the approved dashboard.');
+  if(!width){
+    const recent=await until(()=>one('.overview-register .textbutton'));
+    const tid=recent.textContent!.trim();
+    recent.click();await until(()=>one('.drawer h2')?.textContent===tid,'open the selected device');
+    await clickAtCenter(one('.drawer .modalhead button')!);
+    await change('.overview-search input',tid);
+    await clickAtCenter(one('.overview-search button')!);
+    await until(()=>one('.inventory-register .textbutton')?.textContent?.includes(tid),'search from the page header');
+    await navigate('Overview',false);
+    const role=await until(()=>Array.from(document.querySelectorAll<HTMLButtonElement>('.demo-role-switch button')).find(b=>b.textContent===t('Operations officer 1')));
+    await clickAtCenter(role);await until(()=>role.getAttribute('aria-pressed')==='true');
+    await change('.demo select','FinanceLead');
+  }
   if(width)await checkNavigation(mobile);
   if(width&&!mobile)return;
   if(mobile){

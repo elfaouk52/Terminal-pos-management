@@ -4,7 +4,7 @@ import {IncidentSummary} from './incident-fields';
 import {actorDisplay,ActorLabel} from './actor-display';
 import {roleTitle} from './account-permissions';
 import {useEffect, useId, useRef, useState} from 'react';
-import {ArrowLeft, Bell, ChevronRight, ScanBarcode, X} from 'lucide-react';
+import {ArrowLeft, Bell, Check, ChevronRight, ScanBarcode, X} from 'lucide-react';
 import {t, translateMessage, workspaceLocale} from './i18n';
 import {actions, type CustodyRequest, type Device, type Identity, type State} from './engine';
 import HeaderDropdown from './header-dropdown';
@@ -31,7 +31,7 @@ export function requestProgress(request:CustodyRequest,state:State){
   return request.status==='pending'&&state.roleWorkflow?reviewerLabel(request,state):t(request.status);
 }
 
-function title(request: CustodyRequest) {
+export function requestTitle(request: CustodyRequest) {
   if(request.allocation) return t('Device allocation request');
   if(isBankReceipt(request)) return t('Bank intake');
   if(isBankReturn(request)) return t('Return to bank');
@@ -154,9 +154,31 @@ function OperationsScan({request,busy,save}: {request:CustodyRequest;busy:boolea
     <div className="batch-actions">
       <button className="primary" disabled={busy||(skipVerification?(!note.trim()||!!excluded.length):(!verified.length||!!input.trim()||!!missing.length||!!unexpected.length||!!excluded.length&&!note.trim()))}
         onClick={()=>void save({type:'confirmAllocation',requestId:request.id,scans,excluded,skipVerification,reason:note})}>{t(skipVerification?'Approve without serial verification':'Approve verified allocation')} ({skipVerification?request.changes.length:verified.length})</button>
-      <button disabled={busy||!note.trim()} onClick={()=>void save({type:'returnAllocation',requestId:request.id,reason:note})}>{t('Reject batch and return to Finance')}</button>
+      <button className="danger-outline" disabled={busy||!note.trim()} onClick={()=>void save({type:'returnAllocation',requestId:request.id,reason:note})}>{t('Reject batch and return to Finance')}</button>
     </div>
   </section>;
+}
+
+function AllocationSteps({allocation}:{allocation:NonNullable<CustodyRequest['allocation']>}){
+  const {stage,history}=allocation;
+  const steps=[
+    {id:'requested',label:'Operations request'},
+    {id:'preparing',label:'Finance allocation scan'},
+    ...(stage==='financeCheck'||history.some(entry=>entry.stage==='financeCheck')?[{id:'financeCheck',label:'Finance peer review'}]:[]),
+    {id:'operations',label:'Operations verification'},
+    {id:'completed',label:'Custody recorded'},
+  ];
+  const rejected=stage==='rejected';
+  const previous=history.filter(entry=>entry.stage!=='rejected').at(-1)?.stage;
+  const current=rejected?(previous||'requested'):stage;
+  const active=steps.findIndex(step=>step.id===(current==='revision'?'preparing':current));
+  return <ol className="allocation-steps" aria-label={t('Allocation progress')}>{steps.map((step,i)=>{
+    const done=i<active||(stage==='completed'&&i===active);
+    return <li key={step.id} aria-current={i===active?'step':undefined}
+      className={done?'done':i===active?(rejected?'declined':'current'):undefined}>
+      <span aria-hidden="true">{done?<Check size={13}/>:i+1}</span>{t(step.label)}
+    </li>;
+  })}</ol>;
 }
 
 function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,location,onBack}: {
@@ -179,17 +201,19 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
   return <section className="panel request-details">
     <div className="sectionhead">
       <div><button onClick={onBack}><ArrowLeft size={16}/>{t('Back to requests')}</button>
-        <h2>{title(request)} <b dir="ltr">{requestCode(request)}</b></h2></div>
+        <h2>{requestTitle(request)} <b dir="ltr">{requestCode(request)}</b></h2></div>
       <span className={'badge approval '+request.status}>{t(a?stages[a.stage]:request.status)}</span>
     </div>
     <div className="request-details-body">
       <p>{t('Requested by')} <ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi> · <bdi>{date(request.at)}</bdi>{representative&&<> · {t('Representative')} {t(representative.name)} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
       {state.roleWorkflow&&!a&&request.status==='pending'&&<p>{request.actorId===identity?.id&&<>{t('You submitted this request.')} </>}{reviewerLabel(request,state)}</p>}
+      {a&&<AllocationSteps allocation={a}/>}
       <IncidentSummary value={request.command.evidence}/>
       {request.command.note&&<p>{t(request.command.note)}</p>}
       {request.decision&&<p>{t('Decision by')} <ActorLabel record={request.decision}/> · {t('Account code')}: <bdi>{request.decision.actorCode||'—'}</bdi> · <bdi>{date(request.decision.at)}</bdi>{decisionReason&&<> · {t(decisionReason)}</>}</p>}
       {isBankReceipt(request)&&<p>{t('Bank receipt date')} · {request.command.receivedOn||t('Not recorded')}{request.command.bankReference&&<> · {t('Bank document reference')} · <bdi>{request.command.bankReference}</bdi></>}</p>}
-      <Totals devices={request.changes.map(change=>change.after)}/>
+      {a&&!request.changes.length?<p className="allocation-note">{t('Serials appear after Finance scans the requested devices.')}</p>:
+        <Totals devices={request.changes.map(change=>change.after)}/>}
       {staged&&request.changes.length>0&&<ScrollableTable label="Request code"><table>
         <thead><tr>{['TID','Serial','Bank','Model','Charger','Screen','Note','Request status'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
         <tbody>{request.changes.map(change=>{
@@ -208,20 +232,20 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
         <label>{t('Decision note (required for rejection)')}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
         <div className="batch-actions">
           <button disabled={busy} className="primary" onClick={()=>void save({type:'approve',requestId:request.id,reason})}>{t('Approve bank batch')}</button>
-          <button disabled={busy||!reason.trim()} onClick={()=>void save({type:'reject',requestId:request.id,reason})}>{t('Reject bank batch')}</button>
+          <button className="danger-outline" disabled={busy||!reason.trim()} onClick={()=>void save({type:'reject',requestId:request.id,reason})}>{t('Reject bank batch')}</button>
         </div>
       </div>}
       {mayPrepareAllocation(request,identity)&&<>
         {a?.stage==='requested'&&<label>{t('Decision note (required for rejection)')}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
         <div className="batch-actions">
           <button disabled={busy} className="primary" onClick={()=>void prepareRequest()}>{t(a?.stage==='requested'?'Approve and open allocation':'Open allocation scan')}</button>
-          {a?.stage==='requested'&&<button disabled={busy||!reason.trim()} onClick={()=>void save({type:'rejectAllocationRequest',requestId:request.id,reason})}>{t('Reject')}</button>}
+          {a?.stage==='requested'&&<button className="danger-outline" disabled={busy||!reason.trim()} onClick={()=>void save({type:'rejectAllocationRequest',requestId:request.id,reason})}>{t('Reject')}</button>}
         </div>
       </>}
        {mayCheckAllocation(request,identity)&&<div className="batch-actions">
         <label>{t('Decision note (required for rejection)')}<input value={reason} onChange={e=>setReason(e.target.value)}/></label>
         <button className="primary" disabled={busy} onClick={()=>save({type:'checkAllocation',requestId:request.id})}>{t('Approve')}</button>
-        <button disabled={busy||!reason.trim()} onClick={()=>save({type:'declinePreparedAllocation',requestId:request.id,reason})}>{t('Reject')}</button>
+        <button className="danger-outline" disabled={busy||!reason.trim()} onClick={()=>save({type:'declinePreparedAllocation',requestId:request.id,reason})}>{t('Reject')}</button>
       </div>}
       {showOps&&<OperationsScan key={request.id+'/'+a?.history.length} request={request} busy={busy} save={save}/>}
       {a&&<details><summary>{t('Request history')}</summary><ul>{a.history.map((entry,index)=>
@@ -249,28 +273,31 @@ export default function WorkflowRequests({state,identity,requests,filter,statusC
   const hasFilters=!!query.trim()||kind!=='all'||filter!=='all'||requests.length!==(state.requests?.length||0);
   if(open&&!selected)return <div className="empty"><p role="status">{t('This request is unavailable in this workspace.')}</p>
     <button onClick={()=>select('')}>{t('Back to requests')}</button></div>;
-  if(selected)return <RequestDetail key={selected.id} request={selected} state={state} identity={identity} busy={busy}
+  if(selected)return <RequestDetail key={selected.id+'/'+(identity?.id||'')} request={selected} state={state} identity={identity} busy={busy}
     save={save} prepare={prepare} viewDevice={viewDevice} location={location} onBack={()=>select('')}/>;
   return <>
-    <div className="toolbar">
-      <input aria-label={t('Search request code or requester')} placeholder={t('Search request code or requester')} value={query} onChange={e=>setQuery(e.target.value)}/>
+    <div className="toolbar request-search">
+      <input type="search" aria-label={t('Search request code or requester')} placeholder={t('Search request code or requester')} value={query} onChange={e=>setQuery(e.target.value)}/>
     </div><div className="toolbar">
       {statusControl}<select aria-label={t('Request type')} value={kind} onChange={e=>setKind(e.target.value)}>{kinds.map(([value,label])=><option key={value} value={value}>{t(label)}</option>)}</select>
       {hasFilters&&!!state.requests?.length&&<button onClick={clear}>{t('Clear filters')}</button>}
       <span className="results-count" role="status">{t('Matching requests')} · {rows.length}</span>
     </div>
-    <ScrollableTable label="Manager approvals"><table>
-      <thead><tr>{['Request code','Request type','Devices','Chargers','Requested by','Request status','Date'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
+    <ScrollableTable label="Manager approvals" mobileCards><table>
+      <thead><tr>{['Request code','Request type','Devices','Chargers','Requested by','Request status','Date'].map(label=><th scope="col" key={label}>{t(label)}</th>)}</tr></thead>
       <tbody>{rows.map(request=>{
         const totals=batchTotals(request.changes.map(change=>change.after));
         return <tr key={request.id} className={'approval-row '+request.status}>
-          <td>{linkable?<a className="textbutton mono" href={'/'+approvalHash(request.code||request.id)} onClick={event=>{
+          <td data-label={t('Request code')}>{linkable?<a className="textbutton mono" href={'/'+approvalHash(request.code||request.id)} onClick={event=>{
             if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
             event.preventDefault();select(request.id);
           }}><b dir="ltr">{requestCode(request)}</b><ChevronRight size={16}/></a>:
             <button className="textbutton mono" onClick={()=>select(request.id)}><b dir="ltr">{requestCode(request)}</b><ChevronRight size={16}/></button>}</td>
-          <td>{title(request)}</td><td>{request.allocation?.count??totals.devices}</td><td>{totals.chargers}</td>
-          <td><ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi></td><td>{t(request.allocation?stages[request.allocation.stage]:request.status)}</td><td>{date(request.at)}</td>
+          <td data-label={t('Request type')}>{requestTitle(request)}</td>
+          <td data-label={t('Devices')}>{request.allocation?.count??totals.devices}</td><td data-label={t('Chargers')}>{totals.chargers}</td>
+          <td data-label={t('Requested by')}><ActorLabel record={request}/><small>{t('Account code')}: <bdi>{request.actorCode||'—'}</bdi></small></td>
+          <td data-label={t('Request status')}><span className={'approval-indicator '+request.status}>{t(request.allocation?stages[request.allocation.stage]:request.status)}</span></td>
+          <td data-label={t('Date')}><time dateTime={request.at}>{date(request.at)}</time></td>
         </tr>;
       })}</tbody>
     </table></ScrollableTable>
@@ -314,7 +341,7 @@ export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRe
           className={'notification-row'+(entry.unread?' unread':'')}
           onClick={()=>{close();void onRead(entry.noticeId,request.id);}}>
           <span className="notification-row-heading">
-            <strong>{request?.allocation?t('Allocation to representative'):request?title(request):t('Request')}</strong>
+            <strong>{request?.allocation?t('Allocation to representative'):request?requestTitle(request):t('Request')}</strong>
             {count!==undefined&&<span className="notification-count">{t('Devices')} <b>{count}</b></span>}
           </span>
           <span>{request&&['bankReview','financeReview','movementReview'].includes(entry.kind)?(request.status==='pending'?reviewerLabel(request,state):t(request.status)):entry.kind?t(labels[entry.kind]):t('Pending approval')}</span>

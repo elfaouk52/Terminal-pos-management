@@ -1,24 +1,32 @@
-import {actions} from './engine';
+import {labels} from './engine';
 import {stockHistory,type Balance} from './stock-history';
 import CustodyAging from './custody-aging';
 import React from 'react';
-import {ArrowDownToLine, ArrowDownUp, ArrowLeftRight, ArrowUpRight, Boxes, ClipboardCheck, TabletSmartphone, History, Warehouse, Wrench} from 'lucide-react';
+import {ArrowDownToLine, ArrowDownUp, ArrowLeftRight, ArrowUpRight, Boxes, ClipboardCheck, Search, Users, CircleAlert, Clock3, TabletSmartphone, History, Warehouse, Wrench} from 'lucide-react';
 import {t, workspaceLocale} from './i18n';
 import type {CustodyRequest, Device, Event, State} from './engine';
-import {movementAnalysis, movementType, type InventoryFilter, type InventoryIndex, type InventoryStatus} from './inventory-model';
+import {inventoryStatus, movementAnalysis, movementType, type InventoryFilter, type InventoryIndex, type InventoryStatus} from './inventory-model';
 import {movementTitle, statusTitle} from './inventory-controls';
 import {requestCode} from './workflow-rules';
 import {requestKind} from './requests';
+import {requestTitle} from './workflow-requests';
 
 export const custodyColors: Record<InventoryStatus,string> = {
   warehouse:'#396dc1', assigned:'#0c8173', maintenance:'#c58b08', terminated:'#74837c', stopped:'#c3433a', other:'#635a71',
 };
 
 const custodyStages=['warehouse','assigned','maintenance','terminated','stopped','other'] as const;
-const kindTitle: Record<string,string> = {
-  intake:'Bank intake', assign:'Assign to representative', terminate:'Return to bank',
-  warehouse:'Warehouse return', maintenance:'Maintenance', update:'Device update', other:'Other',
-};
+const requestIcons = {intake:ArrowDownToLine,assign:ArrowLeftRight,terminate:ArrowUpRight,
+  warehouse:Warehouse,maintenance:Wrench,update:CircleAlert,other:ClipboardCheck};
+
+export function InventorySearch({open}:{open:(query:string)=>void}){
+  const [query,setQuery]=React.useState('');
+  return <form className="overview-search" role="search" onSubmit={e=>{e.preventDefault();open(query.trim());}}>
+    <input type="search" aria-label={t('Search terminals')} placeholder={t('Search TID, serial or representative…')}
+      value={query} onChange={e=>setQuery(e.target.value)}/>
+    <button type="submit" aria-label={t('Search')}><Search size={17}/></button>
+  </form>;
+}
 
 export type StockFocus = Pick<InventoryFilter,'scope'|'status'|'flag'|'query'>;
 
@@ -59,8 +67,8 @@ export default function WorkspaceHome({
   state,index,stock,queue,pending,canReceive,canView=()=>true,canReturnBank=canReceive,location,receive,assign,maintenance,reports,allRequests,
   openRequest,openDevice,register,inventory,
 }:OverviewProps) {
-  const [search,setSearch]=React.useState('');
-  const number=(value:number)=>value.toLocaleString(workspaceLocale());
+  const numberFormat=new Intl.NumberFormat(workspaceLocale(),{numberingSystem:workspaceLocale().startsWith('ar')?'arab':'latn'});
+  const number=(value:number)=>numberFormat.format(value);
   const canInventory=canView('Terminals')||canView('Assign');
   const history=React.useMemo(()=>stockHistory(state),[state]);
   const banks=React.useMemo(()=>{
@@ -68,6 +76,9 @@ export default function WorkspaceHome({
     index.tracked.forEach(device=>counts.set(device.bank,(counts.get(device.bank)||0)+1));
     return [...counts].sort((a,b)=>b[1]-a[1]);
   },[state.banks,index]);
+  const assignedReps=React.useMemo(()=>new Set(index.tracked.filter(device=>device.status==='assigned'&&device.rep).map(device=>device.rep)).size,[index]);
+  const latestDevices=React.useMemo(()=>[...index.tracked]
+    .sort((a,b)=>(b.updated||b.created||'').localeCompare(a.updated||a.created||'')||a.tid.localeCompare(b.tid)).slice(0,5),[index]);
   const recent=movementAnalysis(state.events).slice(0,6);
   const cutoff=Date.now()-86_400_000;
   const oldRequests=pending.filter(request=>Date.parse(request.at)<cutoff).length;
@@ -80,11 +91,11 @@ export default function WorkspaceHome({
     return custodyColors[status]+' '+start+'% '+share+'%';
   });
   const cards=[
-    {metric:'total',title:'Total devices',count:trackedCount,icon:TabletSmartphone,tone:'green',action:()=>inventory({}),allowed:canInventory},
-    {metric:'warehouse',title:'In warehouse',count:stock.status.warehouse,icon:Warehouse,tone:'blue',action:()=>inventory({status:'warehouse'}),allowed:canInventory},
-    {metric:'assigned',title:'With representatives',count:stock.status.assigned,icon:Boxes,tone:'green',allowed:canInventory,action:()=>inventory({status:'assigned'})},
-    {metric:'maintenance',title:'Under maintenance',count:stock.status.maintenance,icon:Wrench,tone:'amber',allowed:canView('Maintenance'),action:maintenance},
-    {metric:'pending',title:'Pending requests',count:pending.length,icon:ClipboardCheck,tone:'rose',allowed:canView('Approvals'),action:()=>allRequests(false)},
+    {metric:'total',title:'Total devices',count:trackedCount,detail:'Issuing banks',value:banks.filter(([,count])=>count>0).length,icon:TabletSmartphone,tone:'green',action:()=>inventory({}),allowed:canInventory},
+    {metric:'warehouse',title:'In warehouse',count:stock.status.warehouse,detail:'Available to allocate',value:stock.available,icon:Warehouse,tone:'blue',action:()=>inventory({status:'warehouse'}),allowed:canInventory},
+    {metric:'assigned',title:'With representatives',count:stock.status.assigned,detail:'Representatives with custody',value:assignedReps,icon:Users,tone:'green',allowed:canInventory,action:()=>inventory({status:'assigned'})},
+    {metric:'maintenance',title:'Under maintenance',count:stock.status.maintenance,detail:'Overdue maintenance',value:stock.overdue,icon:Wrench,tone:'amber',allowed:canView('Maintenance'),action:maintenance},
+    {metric:'pending',title:'Pending requests',count:pending.length,detail:'Awaiting your review',value:queue.length,icon:Clock3,tone:'rose',allowed:canView('Approvals'),action:()=>allRequests(false)},
   ] as const;
   const flow=[
     ...(canReceive?[{label:'Receive devices',icon:ArrowDownToLine,action:receive}]:[]),
@@ -94,20 +105,17 @@ export default function WorkspaceHome({
     ...(canReturnBank?[{label:'Return to bank',icon:ArrowLeftRight,action:()=>inventory({flag:'bankEligible'},'terminate')}]:[]),
   ].filter(item=>item.label==='Maintenance'?canView('Maintenance'):item.label==='Receive devices'||canView('Assign'));
   return <div className="operations-home">
-    {canInventory&&<form className="overview-search" role="search" onSubmit={event=>{event.preventDefault();inventory({query:search.trim()});}}>
-      <input type="search" aria-label={t('Search terminals')} placeholder={t('Search TID, serial or representative…')} value={search} onChange={e=>setSearch(e.target.value)}/>
-      <button>{t('Search')}</button>
-    </form>}
     <section className="operations-kpis" aria-label={t('Inventory indicators')}>
       {cards.map(card=><button className="panel operations-kpi" key={card.title} disabled={!card.allowed} onClick={card.action}>
         <span className={'operations-icon '+card.tone}><card.icon size={20}/></span>
         <span className="kpi-name">{t(card.title)}</span><strong>{number(card.count)}</strong>
+        <small className="metric-detail">{t(card.detail)} · <bdi>{number(card.value)}</bdi></small>
         <BalanceTrend history={history} metric={card.metric}/>
       </button>)}
     </section>
     <div className="operations-grid">
       <section className="panel operations-distribution">
-        <div className="sectionhead"><h2>{t('Inventory by custody status')}</h2>{canView('Reports')&&<button onClick={reports}>{t('View analysis')}</button>}</div>
+        <div className="sectionhead"><h2>{t('Devices by status')}</h2>{canView('Reports')&&<button onClick={reports}>{t('View analysis')}</button>}</div>
         <div className="operations-section-body">
           <div className="custody-ring" style={{background:segments.length?'conic-gradient('+segments.join(',')+')':undefined}}>
             <div><strong>{number(trackedCount)}</strong><small>{t('Devices')}</small></div>
@@ -120,18 +128,43 @@ export default function WorkspaceHome({
         </div>
       </section>
       {canView('Approvals')&&<section className="panel operations-queue">
-        <div className="sectionhead"><h2>{t(queue.length?'Requests needing your attention':'Pending requests')}</h2>
+        <div className="sectionhead"><h2>{t(queue.length?'Requests needing your attention':'Latest pending requests')}</h2>
           <button onClick={()=>allRequests(queue.length>0)}>{t('View requests')}</button></div>
         <div className="operations-section-body">
-          {requests.length===0&&<p className="operations-empty">{t('No pending requests')}</p>}
-          {requests.map(request=><button className="operations-list-row" key={request.id} onClick={()=>openRequest(request.id)}>
-            <span className="request-icon"><ClipboardCheck size={18}/></span><span className="request-info"><b>{t(request.allocation?'Device allocation request':actions[request.command.action]||kindTitle[requestKind(request.command)]||'Other')}</b><small><bdi className="mono">{requestCode(request)}</bdi> · <time dateTime={request.at} title={date(request.at)}>{relativeTime(request.at)}</time></small></span>
-            <span><strong>{request.allocation?.count??request.changes.filter(change=>(change.status??request.status)==='pending').length}</strong>
-              <small>{t('Devices')}</small></span>
-          </button>)}
+          {requests.length===0&&<div className="operations-empty queue-empty"><ClipboardCheck size={24}/><p>{t('No pending requests')}</p></div>}
+          {requests.map(request=>{
+            const kind=request.allocation?'assign':requestKind(request.command);
+            const Icon=requestIcons[kind];
+            const actionable=queue.some(item=>item.id===request.id);
+            const count=request.allocation?.count??request.changes.filter(change=>(change.status??request.status)==='pending').length;
+            const device=request.changes.length===1?request.changes[0].after.tid:'';
+            const rep=request.allocation&&index.reps.get(request.allocation.rep)?.name;
+            return <button className="operations-list-row" key={request.id} onClick={()=>openRequest(request.id)}>
+              <span className={'request-icon '+kind}><Icon size={17}/></span>
+              <span className="request-info"><b>{requestTitle(request)} {device&&<bdi className="mono">{device}</bdi>}</b>
+                {rep&&<small>{t(rep)}</small>}
+                <small><bdi className="mono">{requestCode(request)}</bdi> · {number(count)} {t('Devices')} · <time dateTime={request.at} title={date(request.at)}>{relativeTime(request.at)}</time></small>
+              </span>
+              <span className={actionable?'review-link actionable':'review-link'}>{t(actionable?'Review request':'View details')}</span>
+            </button>;
+          })}
         </div>
       </section>}
     </div>
+    {canInventory&&<section className="panel overview-register">
+      <div className="sectionhead"><div><h2>{t('Device register')}</h2>
+        {latestDevices.length>0&&<p>{t('Recently updated devices')}</p>}</div>
+        <button onClick={()=>inventory({})}>{t('Open full register')}<ArrowUpRight size={15}/></button></div>
+      {latestDevices.length?<div className="tablewrap mobile-records"><table>
+        <thead><tr>{['TERMINAL / SERIAL','MODEL & BANK','Status','Current location','Updated'].map(label=><th key={label} scope="col">{t(label)}</th>)}</tr></thead>
+        <tbody>{latestDevices.map(device=><tr key={device.id}>
+          <td data-label={t('TERMINAL / SERIAL')}><button className="textbutton mono" onClick={()=>openDevice(device.id)}>{device.tid}</button><small><bdi>{device.serial}</bdi></small></td>
+          <td data-label={t('MODEL & BANK')}>{device.model}<small>{t(device.bank)}</small></td>
+          <td data-label={t('Status')}><span className={'badge '+device.status}>{labels[device.status]?t(labels[device.status]):statusTitle(inventoryStatus(device))}</span></td>
+          <td data-label={t('Current location')}>{location(device)}</td>
+          <td data-label={t('Updated')}>{device.updated||device.created?<time dateTime={device.updated||device.created}>{date(device.updated||device.created)}</time>:'—'}</td>
+        </tr>)}</tbody></table></div>:<div className="empty"><TabletSmartphone size={22}/><p>{t('No devices have been recorded yet.')}</p></div>}
+    </section>}
     {flow.length>0&&<section className="panel operations-route">
       <div className="sectionhead"><h2>{t('Device operations')}</h2></div>
       <div className="operations-actions">{flow.map(step=><button key={step.label} onClick={step.action}>

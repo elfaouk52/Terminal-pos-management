@@ -1,3 +1,4 @@
+import {createDemoWorkspace,demoIdentity} from './demo-workspace';
 import {workspaceHash,pageForURL,approvalReference,approvalHash} from './workspace-routes';
 import {ServiceDate,ServiceDisposition,ConditionDifference} from './service-visit-fields';
 import {deviceModels} from './engine';
@@ -17,7 +18,7 @@ import AccountSettings from './account-settings';
 import {noActionDateFilter,type ActionDateFilter} from './last-action-filter';
 import {actionDateRange} from './last-action-date';
 import {eligibleDeviceMovement,filterInventory,inventoryIndex,stockSummary,type InventoryFilter} from './inventory-model';
-import WorkspaceHome,{type StockFocus} from './workspace-home';
+import WorkspaceHome,{InventorySearch,type StockFocus} from './workspace-home';
 import WorkspaceShell from './workspace-shell';
 import InventoryRegister,{inventoryPageSize} from './inventory-register';
 import InventoryAnalytics,{type ActivityFocus} from './inventory-analytics';
@@ -42,8 +43,6 @@ import {ArrowLeftRight,ArrowUpRight,Building2,CheckCircle2,History,Package,Plus,
 import {State,Device,Condition,Event,Identity,emptyState,labels,actions,applyCommand} from './engine';
 const defaultCondition:Condition={charger:true,screen:'Good',damage:''};
 const fmt=(d:string)=>new Date(d).toLocaleString(workspaceLocale(),{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'});
-function applyDemoSeed(s:State,c:any,_actor:string){const maker:Identity={id:'demo-maker',name:'Demo device manager',role:'DeviceManagers'};const next=applyCommand(s,c,maker.name,maker);return c.type==='settings'?next:applyCommand(next,{type:'approve',requestId:next.requests![0].id},'Demo operations manager',{id:'demo-checker',name:'Demo operations manager',role:'OperationsManagers'})}
-function demoState(){let s=emptyState();s=applyDemoSeed(s,{type:'settings',kind:'reps',name:'Demo · Riyadh representative',region:'Central',code:'R001',phone:'0500000001',city:'Riyadh'},'Demo');s=applyDemoSeed(s,{type:'settings',kind:'reps',name:'Demo · Jeddah representative',region:'Western',code:'R002',phone:'0500000002',city:'Jeddah'},'Demo');s=applyDemoSeed(s,{type:'intake',bank:'SNB',warehouse:'Main warehouse',condition:defaultCondition,note:'Sample bank delivery',rows:Array.from({length:12},(_,i)=>({tid:'DEMO-'+(10001+i),serial:(i%3!==2?'NL950-':'NL910-')+(82001+i),model:i%3!==2?'Newland N950':'Newland N910'}))},'Demo');s=applyDemoSeed(s,{type:'action',ids:s.devices.slice(0,6).map(d=>d.id),action:'assign',rep:s.reps[0].id,condition:defaultCondition,note:'Sample custody receipt'},'Demo');s=applyDemoSeed(s,{type:'action',ids:[s.devices[6].id,s.devices[7].id],action:'maintenance',condition:{charger:false,screen:'Broken',damage:'Screen replacement required'},dueDate:new Date(Date.now()-86400000).toISOString().slice(0,10),note:'Sample service request'},'Demo');return s}
 function download(name:string,rows:any[][]){const q=(v:any)=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';const u=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
 export default function Dashboard(){
  const session=useRef(new WorkspaceSession());
@@ -72,7 +71,6 @@ export default function Dashboard(){
  const [identity,setIdentity]=useState<(Identity&{isOwner?:boolean;preferredLanguage?:'ar'|'en'})|null>(null);
  const [demoRole,setDemoRole]=useState<StaffRole|'Owner'>('FinanceLead');
  const [demoAccounts,setDemoAccounts]=useState(sampleAccounts);
- const training=demoAccounts.find(user=>user.role===demoRole);
  const [openRequest,setOpenRequest]=useState(()=>typeof window==='undefined'?'':approvalReference(window.location.hash));
  const [preparing,setPreparing]=useState('');
  const [unread,setUnread]=useState(0);
@@ -84,8 +82,7 @@ export default function Dashboard(){
  const [movementRoute,setMovementRoute]=useState(0);
  const [requestKindFilter,setRequestKindFilter]=useState('all');
  const [requestFilter,setRequestFilter]=useState('pending'),[editRep,setEditRep]=useState('');
- const actingIdentity=demo?(demoRole==='Owner'?{id:'demo-Owner',role:'Owner' as const,isOwner:true,name:'Demo user',code:'DEMO-ADMIN',email:'admin@example.test'}:
-   training?{id:training.sub,name:training.name,staffRole:demoRole,email:training.email,code:training.code,role:demoRole==='FinanceLead'||demoRole==='FinanceOfficer'?demoRole:'OperationsManagers' as const,canEdit:true,permissions:training.permissions,allowedPages:training.allowedPages}:null):identity;
+ const actingIdentity=demo?demoIdentity(demoRole,demoAccounts):identity;
  const canView=(destination:string)=>canOpenPage(actingIdentity,destination);
  const page=canView(requestedPage)?requestedPage:requestedPage==='Terminals'&&canView('Assign')?'Assign':workspacePages.find(canView)??'Settings';
  const canRequestAllocation=permitted(actingIdentity,'request')&&data.roleWorkflow&&actingIdentity?.role==='OperationsManagers';
@@ -185,6 +182,7 @@ export default function Dashboard(){
  const [tablePage,setTablePage]=useState(0);
  const [actionDates,setActionDates]=useState(noActionDateFilter);
  const index=useMemo(()=>inventoryIndex(data),[data]);
+ const lastDeviceUpdate=useMemo(()=>index.tracked.reduce((last,device)=>device.updated>last?device.updated:last,''),[index]);
  const stock=useMemo(()=>stockSummary(index.tracked,index),[index]);
  const dateRange=actionDateRange(actionDates.period,actionDates.from,actionDates.to,Date.now());
  const validDates=actionDates.period!=='custom'||!!dateRange;
@@ -285,9 +283,15 @@ export default function Dashboard(){
  const whField=<label>{t("Receiving warehouse")}<select value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{data.warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}</select></label>;
  let intakeMatched=false;
  if(bulk&&rows.trim())try{intakeMatched=reconcile(normalizeRows(parseText(rows)).map(row=>row.serial),scans).matched;}catch{}
+ function chooseDemoRole(role:StaffRole|'Owner'){
+   setDemoRole(role);setModal('');setPreparing('');setDetail(null);clearSelection();setSavedRequest('');setToast('');setError('');
+   if(page!=='Approvals'||!canOpenPage(demoIdentity(role,demoAccounts),'Approvals'))setOpenRequest('');
+ }
+ const demoRoles=Object.entries({...staffTitles,Owner:'Super admin'}).filter(([role])=>role==='Owner'||demoAccounts.some(user=>user.role===role));
  const selectedAction=page==='Trash'?'restore':preferredAction||'';
  return <><FieldFeedback/><WorkspaceShell page={page} mobile={mobile} toggleMenu={()=>setMobile(!mobile)} navigate={navigate} canView={canView}
   queue={myQueue.length} overdue={stock.overdue}
+  subtitle={page==='Overview'&&lastDeviceUpdate&&<>{t('Last device update')} · <time dateTime={lastDeviceUpdate}>{fmt(lastDeviceUpdate)}</time></>}
   onBack={page==='Settings'?()=>setPage(previousWorkspacePage.current):undefined}
   account={(demo||identity)&&<>
    {actingIdentity&&<div className="signed-in-user"><strong dir="auto"><ActorLabel record={{actor:actingIdentity.name,actorId:actingIdentity.id,staffRole:actingIdentity.staffRole,role:actingIdentity.role}}/></strong>{actingIdentity.code&&<small>{t('Account code')}: <bdi>{actingIdentity.code}</bdi></small>}</div>}
@@ -303,8 +307,11 @@ export default function Dashboard(){
    <AccountShortcuts demo={demo} onSettings={()=>navigate('Settings')} onChange={refreshWorkflow}/>
   </>}
   actions={<>
+   {page==='Overview'&&(demo||identity)&&(canView('Terminals')||canView('Assign'))&&
+     <InventorySearch open={query=>showInventory({query})}/>}
    {page==='Overview'&&!demo&&<button disabled={busy||loading} onClick={()=>{
-    session.current.invalidate();setData({...demoState(),roleWorkflow:true});setDemoAccounts(sampleAccounts());setDemoRole('FinanceLead');setSavedRequest('');setToast('');setDemo(true);setError('');setSelected([]);
+    const accounts=sampleAccounts();
+    session.current.invalidate();setData(createDemoWorkspace(accounts));setDemoAccounts(accounts);setDemoRole('FinanceLead');setSavedRequest('');setToast('');setDemo(true);setError('');setSelected([]);
    }}>{t('Explore demo')}</button>}
    {!loading&&!demo&&<button disabled={busy} onClick={refreshWorkflow}><RefreshCw size={16}/>{t('Refresh')}</button>}
    {page==='Settings'&&!demo&&<button onClick={signOut}>{t('Sign out')}</button>}
@@ -314,7 +321,14 @@ export default function Dashboard(){
    {(canView('Assign')&&['Terminals','Assign'].includes(page)||actingIdentity?.role!=='OperationsManagers'&&page==='Maintenance')&&!preparing&&scanActions.length>0&&
     <button onClick={()=>openScanner()}>{t(isFinance(actingIdentity?.role)?'Allocate devices':'Assign devices')}</button>}
   </>}>
- {demo?<div className="notice demo"><b>{t("Demo workspace")}</b><select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>{setDemoRole(e.target.value as StaffRole|'Owner');setModal('');setPreparing('');setDetail(null);clearSelection();setOpenRequest('');setSavedRequest('');setToast('');setError('');}}>{Object.entries({...staffTitles,Owner:'Super admin'}).filter(([role])=>role==='Owner'||demoAccounts.some(user=>user.role===role)).map(([value,title])=><option key={value} value={value}>{t(title)}</option>)}</select><span>{t("Sample records only. Changes here are not saved to your company inventory.")} {t("Choose a role to try a request. Use the return button to leave the demo.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);setOpenRequest('');setModal('');setPreparing('');setSavedRequest('');setToast('');setDetail(null);clearInventory();setPage('Overview',workspaceHash('Overview'),true);void refresh()}}>{t("Return to live workspace")}</button></div>:null}
+ {demo?<div className="notice demo"><div className="demo-tools"><b>{t("Demo workspace")}</b>
+   <div className="demo-role-switch" role="group" aria-label={t("Demo manager role")}>
+     {demoRoles.map(([role,title])=><button key={role} type="button" aria-pressed={demoRole===role}
+       onClick={()=>chooseDemoRole(role as StaffRole|'Owner')}>{t(title)}</button>)}
+   </div>
+   <select aria-label={t("Demo manager role")} value={demoRole} onChange={e=>chooseDemoRole(e.target.value as StaffRole|'Owner')}>
+     {demoRoles.map(([role,title])=><option key={role} value={role}>{t(title)}</option>)}</select>
+   </div><span>{t("Sample records only. Changes here are not saved to your company inventory.")}</span><button disabled={busy||loading} onClick={()=>{setDemo(false);setOpenRequest('');setModal('');setPreparing('');setSavedRequest('');setToast('');setDetail(null);clearInventory();setPage('Overview',workspaceHash('Overview'),true);void refresh()}}>{t("Return to live workspace")}</button></div>:null}
  {!demo&&identity&&requestedPage==='Approvals'&&!canView('Approvals')&&<p role="alert" className="error">{t('This page is disabled for your account')}</p>}
  {error&&!modal&&<div className="error" role="alert">{translateMessage(error)} <button disabled={busy||loading} onClick={()=>demo?setError(''):refresh()}>{t("Refresh")}</button>{error.includes('Sign in')&&<a href="/">{t("Sign in again")}</a>}</div>}{loading&&!demo&&<section className="workspace-loading" role="status" aria-busy="true"><p>{t(slow?'Loading is taking longer than usual.':'Loading your cloud workspace…')}</p><div aria-hidden="true"><i/><i/><i/><i/></div></section>}
  {(demo||identity)&&<>

@@ -61,7 +61,7 @@ export default function RequestPanel({requests,state,filter='all',identity,busy,
  <label>{t("Decision note (required for rejection)")}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
  {!chosen.length&&<small>{t('Select at least one pending device to decide.')}</small>}
  <button disabled={busy||!chosen.length} onClick={()=>submit('approve')}>{t("Approve and apply (")}{chosen.length})</button>
- <button disabled={busy||!chosen.length||!reason.trim()} onClick={()=>submit('reject')}>{t("Reject")}</button>
+ <button className="danger-outline" disabled={busy||!chosen.length||!reason.trim()} onClick={()=>submit('reject')}>{t("Reject")}</button>
  </section>}
  {rows.map(({r,c,key,status})=>{const decision=c.decision??r.decision;return <article className={'requestcard approval '+status} key={key}>
  {status==='pending'&&canDecide(r,identity,state)&&<label><input type="checkbox" disabled={busy} checked={selected.includes(key)} onChange={e=>setSelected(e.target.checked?[...selected,key]:selected.filter(id=>id!==key))}/> {t("Select")} {c.after.tid}</label>}
