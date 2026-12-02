@@ -186,6 +186,11 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
   prepare:(id:string)=>void;viewDevice:(id:string)=>void;location:(device:Device)=>string;onBack:()=>void;
 }) {
   const [reason,setReason]=useState('');
+  const panel=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    const top=panel.current?.getBoundingClientRect().top;
+    if(top!==undefined&&(top<0||top>window.innerHeight*.7))panel.current?.scrollIntoView({block:'start'});
+  },[request.id]);
   const a=request.allocation;
   const bank=isBankRequest(request);
   const wholeBatch=request.flow==='bank';
@@ -198,14 +203,23 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
     if(a?.stage==='requested'&&!await save({type:'openAllocation',requestId:request.id}))return;
     prepare(request.id);
   }
-  return <section className="panel request-details">
+  return <section ref={panel} className="panel request-details">
     <div className="sectionhead">
       <div><button onClick={onBack}><ArrowLeft size={16}/>{t('Back to requests')}</button>
         <h2>{requestTitle(request)} <b dir="ltr">{requestCode(request)}</b></h2></div>
       <span className={'badge approval '+request.status}>{t(a?stages[a.stage]:request.status)}</span>
     </div>
     <div className="request-details-body">
-      <p>{t('Requested by')} <ActorLabel record={request}/> · {t('Account code')}: <bdi>{request.actorCode||'—'}</bdi> · <bdi>{date(request.at)}</bdi>{representative&&<> · {t('Representative')} {t(representative.name)} · {t(a?.bank||'')} · {t('Requested quantity')} {a?.count}</>}</p>
+      <dl className="request-facts">
+        <div><dt>{t('Requested by')}</dt><dd><ActorLabel record={request}/></dd></div>
+        <div><dt>{t('Account code')}</dt><dd><bdi className="mono">{request.actorCode||'—'}</bdi></dd></div>
+        <div><dt>{t('Date')}</dt><dd><time dateTime={request.at}>{date(request.at)}</time></dd></div>
+        {a&&<>
+          <div><dt>{t('Representative')}</dt><dd>{representative?t(representative.name):'—'}</dd></div>
+          <div><dt>{t('Bank')}</dt><dd>{a.bank?t(a.bank):'—'}</dd></div>
+          <div><dt>{t('Requested quantity')}</dt><dd>{a.count}</dd></div>
+        </>}
+      </dl>
       {state.roleWorkflow&&!a&&request.status==='pending'&&<p>{request.actorId===identity?.id&&<>{t('You submitted this request.')} </>}{reviewerLabel(request,state)}</p>}
       {a&&<AllocationSteps allocation={a}/>}
       <IncidentSummary value={request.command.evidence}/>
