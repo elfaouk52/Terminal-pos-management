@@ -13,9 +13,9 @@ const heading: Record<string,string> = {
   Overview:'Inventory overview',Terminals:'Device register',Assign:'Device register',Reports:'Reports',Maintenance:'Maintenance center',
 };
 
-export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=()=>true,queue,overdue,account,actions,onBack,children}: {
+export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=()=>true,queue,overdue,account,actions,subtitle,onBack,children}: {
   page:string;mobile:boolean;toggleMenu:()=>void;navigate:(name:string)=>void;
-  canView?:(page:string)=>boolean;queue:number;overdue:number;account:React.ReactNode;actions:React.ReactNode;onBack?:()=>void;children:React.ReactNode;
+  canView?:(page:string)=>boolean;queue:number;overdue:number;account:React.ReactNode;actions:React.ReactNode;subtitle?:React.ReactNode;onBack?:()=>void;children:React.ReactNode;
 }) {
   const drawer=React.useRef<HTMLElement>(null);
   const opener=React.useRef<HTMLButtonElement|null>(null);
@@ -69,7 +69,7 @@ export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=
       if(mobile&&touch.current!==null&&(e.changedTouches[0].clientX-touch.current)*(document.dir==='rtl'?1:-1)>70)toggleMenu();
       touch.current=null;
     }} className={mobile?'sidebar open':'sidebar'} id="workspace-navigation">
-      <div className="brand"><span className="arrab-symbol" aria-hidden="true"/><div>{t('arrab')}<span>{t('TERMINAL OPERATIONS')}</span></div></div>
+      <div className="brand"><span className="brand-terminal" aria-hidden="true"><TabletSmartphone size={23}/></span><div>{t('arrab')}<span>{t('TERMINAL OPERATIONS')}</span></div></div>
       {mobile&&<button className="drawer-close" aria-label={t('Close navigation')} onClick={toggleMenu}><X size={18}/></button>}
       {navGroups.filter(group=>group.items.some(item=>visible(item.name))).map(group=><div className="operations-nav-group" key={group.label}>
         <p className="navlabel">{t(group.label)}</p>
@@ -86,7 +86,7 @@ export default function WorkspaceShell({page,mobile,toggleMenu,navigate,canView=
         aria-expanded={mobile} onClick={openMenu}><Menu size={20}/></button><b>{t('Arrab workspace')}</b></div>
       <div className="topright">{account}</div>
     </header><main className={page==='Reports'?'reports-page':undefined}>
-      <div className="heading operations-heading"><h1>{t(heading[page]||page)}</h1><div className="headingactions">{actions}</div></div>
+      <div className="heading operations-heading"><div className="page-title"><h1>{t(heading[page]||page)}</h1>{subtitle&&<p>{subtitle}</p>}</div><div className="headingactions">{actions}</div></div>
       {children}
     </main><nav className="mobile-bottom-nav" aria-label={t('Quick navigation')}>
       {navGroups.flatMap(group=>group.items).filter(item=>['Overview','Terminals','Maintenance','Approvals'].includes(item.name)&&visible(item.name)).map(item=>
