@@ -1,5 +1,5 @@
 import {isIncident,isStopped} from './device-incidents';
-import {deviceModels,confirmedMovement,isMaintenanceOverdue, type CustodyRequest, type Device, type Event, type Rep, type State} from './engine';
+import {deviceModels,confirmedMovement,isMaintenanceOverdue,riyadhDate, type CustodyRequest, type Device, type Event, type Rep, type State} from './engine';
 import {latestEventTimes, matchesActionDate, type DateRange} from './last-action-date';
 import {requestCode} from './workflow-rules';
 
@@ -105,8 +105,6 @@ export function matchesFlag(device: Device, index: InventoryIndex, flag?: StockF
     default: return true;
   }
 }
-
-const riyadhDate = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 
 export function filterInventory(devices: Device[], index: InventoryIndex, filter: InventoryFilter) {
   const scope = Object.entries(filter.scope || {}) as [InventoryDimension, string][];

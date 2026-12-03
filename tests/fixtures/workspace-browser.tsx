@@ -2,6 +2,8 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {signInToFixture} from './workspace-account';
 import Dashboard from '../../src/dashboard';
+import Scanner from '../../src/scanner';
+import {createDemoWorkspace} from '../../src/demo-workspace';
 import {setLanguage,t} from '../../src/i18n';
 import '../../src/style.css';
 import '../../src/workflow-requests.css';
@@ -82,6 +84,18 @@ async function checkActivity(expected:number){
   await until(()=>one('.toast')?.textContent?.includes('('+expected+')'),'export filtered movements');
 }
 async function exercise(){
+  if(location.search==='?scanner'){
+    setLanguage('ar');
+    const state=createDemoWorkspace(),serial=state.devices[0].serial;
+    createRoot(document.getElementById('root')!).render(<Scanner mode="assign" state={state} busy={false} submit={()=>true}/>);
+    for(const [value,count,message] of [[serial,1,'Serial found in inventory'],[serial.toLowerCase(),1,'Already scanned in this batch'],['QA-UNKNOWN',2,'Unknown serial']] as const){
+      await change('.scan-tags input',value);
+      one('.scan-tags input')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+      await until(()=>one('.scanner-section p[role=status]')?.textContent===count+' '+t('devices scanned')+' · '+value+' · '+t(message),message);
+      if(document.activeElement!==one('.scan-tags input'))throw Error('Scan input lost focus');
+    }
+    return;
+  }
   const width=Number(new URLSearchParams(location.search).get('width'));
   const mobile=!!width&&width<=800;
   setLanguage(width?'ar':'en');
