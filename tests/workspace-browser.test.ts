@@ -26,7 +26,7 @@ test('desktop intake and mobile Arabic service receipt in the isolated demo', {s
     await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
     const address=server.address();assert.ok(address&&typeof address==='object');
     const failures:string[]=[];
-    for(const mode of ['desktop','link','link-restricted','frame=360','frame=412','frame=768','frame=900','frame=1024']){
+    for(const mode of ['desktop','scanner','link','link-restricted','frame=360','frame=412','frame=768','frame=900','frame=1024']){
       const {stdout}=await promisify(execFile)(chrome!,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--disable-gpu',
         '--user-data-dir='+join(dir,mode),'--window-size=1300,1000','--virtual-time-budget=35000','--dump-dom',
         'http://127.0.0.1:'+address.port+'/?'+mode],{timeout:45000,maxBuffer:5_000_000});

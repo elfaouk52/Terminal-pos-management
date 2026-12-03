@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {addScans,matchScan,scannerCommand,scanSummary} from '../src/scanner';
+import {addScans,matchScan,scanIndex,scannerCommand,scanSummary} from '../src/scanner';
 import {Device,emptyState} from '../src/engine';
 const device:Device={id:'device',tid:'0001',serial:'old',bank:'SNB',model:'N950',warehouse:'Main warehouse',status:'warehouse',rep:'',condition:{charger:false,screen:'Cracked',damage:'chip'},created:'',updated:'',serials:['old'],archived:false};
 const state={...emptyState(),devices:[device]};
@@ -36,4 +36,15 @@ test('Assign summary counts current serial matches only; historical serial needs
  assert.equal(summary.knownCount,1);
  assert.deepEqual(summary.unknown.map(row=>row.serial),['previous','new']);
  assert.equal(matchScan(devices,summary.unknown[0],'SNB'),undefined);
+});
+
+test('indexed scan lookup prefers the current serial and scopes TID to the exact issuing bank',()=>{
+ const other={...device,id:'other',bank:'Other bank',serial:'OTHER',serials:['ORIGINAL','OTHER']};
+ const duplicate={...other,id:'historical-duplicate',archived:true};
+ const index=scanIndex([device,other,duplicate]);
+ const row={serial:' other ',tid:device.tid,model:''};
+ assert.equal(matchScan(index,row,device.bank),other);
+ assert.equal(matchScan(index,{...row,serial:'unknown'},device.bank),device);
+ assert.equal(matchScan(index,{...row,serial:'unknown'},other.bank),other);
+ assert.equal(matchScan(index,{...row,serial:'ORIGINAL',tid:''},other.bank),undefined);
 });

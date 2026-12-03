@@ -1,5 +1,5 @@
 import {ServiceDate,ServiceDisposition,ConditionDifference} from './service-visit-fields';
-import {currentCondition,serviceOrigin} from './engine';
+import {currentCondition,daysUntilServiceReturn,riyadhDate,serviceOrigin} from './engine';
 import {t,workspaceLocale} from './i18n';
 import React, {useState} from 'react';
 import {actions,confirmedMovement,Condition, Device, Event, State, isMaintenanceOverdue} from './engine';
@@ -34,7 +34,7 @@ export function serviceOutcome(event:Event){
      event.action.replace(/^(approved):\s*/,'')===actions.repairFailed)return 'unrepaired';
 }
 
-export function sortedActiveRepairs(devices: Device[], today?: string) {
+export function sortedActiveRepairs(devices: Device[], today=riyadhDate()) {
   return devices.filter(d => !d.archived && d.status === 'maintenance').sort((a,b) => {
     const priority = Number(isMaintenanceOverdue(b,today)) - Number(isMaintenanceOverdue(a,today));
     return priority || (a.service?.dueDate || '9999').localeCompare(b.service?.dueDate || '9999')
@@ -136,27 +136,29 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
   }
   const searchTerm = search.trim().toLowerCase();
   const matches = (d:Device) => [d.tid,d.serial,d.bank,d.model,...d.serials].some(v=>v.toLowerCase().includes(searchTerm));
-  const current = sortedActiveRepairs(state.devices);
+  const today=riyadhDate();
+  const relativeDay=new Intl.RelativeTimeFormat(workspaceLocale(),{numeric:'auto'});
+  const current=React.useMemo(()=>sortedActiveRepairs(state.devices,today),[state.devices,today]);
   const history = state.events.filter(isServiceReturn);
   const outcomes=state.events.filter(e=>!!serviceOutcome(e));
   const historical=filter==='history'||filter==='repaired';
   const dateLabel=historical?(filter==='history'?'Service update date':'Received'):'Sent';
   const rows = historical ? (filter==='history'?outcomes:history).filter(e=>matches(e.after)&&(approval==='all'||e.phase===approval)).map(e=>({
     key:e.id, device:e.after, status:serviceOutcome(e)!, date:e.at, note:e.after.service?.note || e.note,
-    decision:e.phase || 'Historical', overdue:false,
+    decision:e.phase || 'Historical', overdue:false, days:undefined,
   })) : current.filter(d=>matches(d)&&(approval==='all'||latest.get(d.id)===approval)
-      &&(filter==='active'||(filter==='overdue'?isMaintenanceOverdue(d):d.service?.status==='unrepaired')))
+      &&(filter==='active'||(filter==='overdue'?isMaintenanceOverdue(d,today):d.service?.status==='unrepaired')))
     .map(device=>({key:device.id,device,status:device.service?.status==='unrepaired'?'unrepaired' as const:'open' as const,
-      date:device.service?.sentAt,note:device.service?.note,decision:latest.get(device.id),overdue:isMaintenanceOverdue(device)}));
+      date:device.service?.sentAt,note:device.service?.note,decision:latest.get(device.id),overdue:isMaintenanceOverdue(device,today),days:daysUntilServiceReturn(device.service?.dueDate,today)}));
   const size=50, last=Math.max(0,Math.ceil(rows.length/size)-1), visiblePage=Math.min(page,last);
   const editDevice=current.find(d=>d.id===editing);
   function reportRows() {
     const headers = ['TID', 'Serial', 'Model', 'Bank', 'Service status', 'Overdue',
-      filter==='history'?'Service update (UTC)':filter==='repaired'?'Received (UTC)':'Sent (UTC)', 'Expected return', 'Screen', 'Charger',
+      filter==='history'?'Service update (UTC)':filter==='repaired'?'Received (UTC)':'Sent (UTC)', 'Expected return', ...(historical?[]:['Days until expected return']), 'Screen', 'Charger',
       'Other damage', 'Service note', 'Service reference','Repair result / work performed', 'Condition after service', 'Repair cost (SAR)', 'Approval'];
-    return [headers.map(t), ...rows.map(({device,status,overdue,date,note,decision})=>[
+    return [headers.map(t), ...rows.map(({device,status,overdue,date,note,decision,days})=>[
       device.tid, device.serial, device.model, t(device.bank), t(device.service?.resolvedAt&&status==='unrepaired'?finalStatus(device.status):statusLabels[status]), t(overdue?'Yes':'No'),
-      date, device.service?.dueDate, t(device.condition.screen), t(device.condition.charger?'Included':'Missing'),
+      date, device.service?.dueDate, ...(historical?[]:[days]), t(device.condition.screen), t(device.condition.charger?'Included':'Missing'),
       device.condition.damage, note, device.service?.receipt?.reference||note,device.service?.receipt?.work,
       device.service?.receipt?t(device.service.receipt.operating==='working'?'Working':'Still faulty'):undefined,
       device.service?.receipt?.costSar??undefined, decision&&t(decision==='Historical'?'Historical record':decision),
@@ -173,7 +175,7 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
       </div><div className="filter-strip">      <div className="toolbar" role="group" aria-label={t("Maintenance view")}>
         {[
           ['active','In maintenance',current.length],
-          ['overdue','Overdue',current.filter(d=>isMaintenanceOverdue(d)).length],
+          ['overdue','Overdue',current.filter(d=>isMaintenanceOverdue(d,today)).length],
           ['unrepaired','Still faulty',current.filter(d=>d.service?.status==='unrepaired').length],
           ['repaired','Repair returns',history.length],['history','Service outcome history',outcomes.length],
         ].map(([id,title,count])=><button key={id} className={filter===id?'primary':''} aria-pressed={filter===id}
@@ -188,7 +190,7 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
         <tbody>{rows.slice(visiblePage*size,(visiblePage+1)*size).map(row=><tr key={row.key}>
           <td data-label={t('Terminal / serial')}><button className="textbutton mono" onClick={()=>viewDevice(row.device.id)}>{row.device.tid}</button><small>{row.device.serial}</small>{!historical&&canEdit&&<button className="service-mobile-action" disabled={busy||pending.has(row.device.id)} onClick={()=>setEditing(row.device.id)}>{t("Update service")}</button>}</td>
           <td data-label={t('Service status')}><b>{t(row.device.service?.resolvedAt&&row.status==='unrepaired'?finalStatus(row.device.status):statusLabels[row.status])}</b>{row.overdue&&<small style={{color:'#9a3412'}}>{t("Overdue")}</small>}</td>
-          <td data-label={t(dateLabel)}>{formatDay(row.date)}</td><td data-label={t('Expected return')}>{row.device.service?.dueDate || t('Not recorded')}</td>
+          <td data-label={t(dateLabel)}>{formatDay(row.date)}</td><td data-label={t('Expected return')}>{row.device.service?.dueDate || t('Not recorded')}{row.days!==undefined&&<small>{relativeDay.format(row.days,'day')}</small>}</td>
           <td data-label={t('Condition')}>{t(row.device.condition.screen)} {t("screen")}<small>{row.device.condition.charger?t('Charger included'):t('Charger missing')} {t(row.device.condition.damage)}</small></td>
           <td data-label={t('Service note')}>{t(row.note || '—')}<ReceiptSummary receipt={row.device.service?.receipt}/></td><td data-label={t('Approval')}><span className={'approval-indicator '+(row.decision||'')}>{t(row.decision==='Historical'?'Historical record':row.decision||'—')}</span></td>
           <td className="desktop-service-action">{!historical&&canEdit&&<button disabled={busy||pending.has(row.device.id)} onClick={()=>setEditing(row.device.id)}>{t("Update service")}</button>}</td>

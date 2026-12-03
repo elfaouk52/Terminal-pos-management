@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {Device,Event,emptyState} from '../src/engine';
+import {Device,Event,emptyState,daysUntilServiceReturn,riyadhDate} from '../src/engine';
 import Maintenance,{isServiceReturn,sortedActiveRepairs} from '../src/maintenance';
 
 function device(id:string,dueDate?:string):Device {
@@ -34,4 +34,15 @@ test('maintenance register shows unresolved faults, known and missing deadlines 
   const render=(canEdit:boolean)=>renderToStaticMarkup(React.createElement(Maintenance,{state,busy:false,canEdit,viewDevice:()=>{},submit:async()=>true}));
   assert.match(render(true),/Still faulty/);assert.match(render(true),/Not recorded/);assert.match(render(true),/Update service/);
   assert.doesNotMatch(render(false),/Update service/);
+});
+
+test('service days use the Riyadh calendar boundary and leave unknown or invalid deadlines blank',()=>{
+ const before=riyadhDate(new Date('2028-02-28T20:59:59Z'));
+ const after=riyadhDate(new Date('2028-02-28T21:00:00Z'));
+ assert.equal(daysUntilServiceReturn('2028-02-29',before),1);
+ assert.equal(daysUntilServiceReturn('2028-02-29',after),0);
+ assert.equal(daysUntilServiceReturn('2028-02-28',after),-1);
+ assert.equal(daysUntilServiceReturn('2028-03-01',after),1);
+ assert.equal(daysUntilServiceReturn(undefined,after),undefined);
+ assert.equal(daysUntilServiceReturn('2027-02-29',after),undefined);
 });

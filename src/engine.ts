@@ -36,13 +36,21 @@ function condition(v:any):Condition{must(v&&typeof v.charger==='boolean','Record
 function deviceCondition(map:any,key:string) {
  return map&&Object.hasOwn(map,key)?condition(map[key]):undefined;
 }
-export function isMaintenanceOverdue(device:Device,today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())){
+const riyadhDayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'});
+export function riyadhDate(now=new Date()){
+ return riyadhDayFormatter.format(now);
+}
+export function isMaintenanceOverdue(device:Device,today=riyadhDate()){
  return device.status==='maintenance'&&!!device.service?.dueDate&&device.service.dueDate<today;
 }
 function validDay(value:unknown):value is string{
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
  const date=new Date(value+'T00:00:00Z');
  return Number.isFinite(date.valueOf())&&date.toISOString().slice(0,10)===value;
+}
+export function daysUntilServiceReturn(dueDate:string|undefined,today:string){
+ if(!validDay(dueDate))return undefined;
+ return (Date.parse(dueDate)-Date.parse(today))/86_400_000;
 }
 function beginService(now:string,dueDate:unknown,note:string):ServiceRecord{
  if(!dueDate)return {status:'open',sentAt:now,note};
