@@ -1,6 +1,6 @@
 import {incidentEvidence,incidentTitles,isIncident,isStopped,type IncidentEvidence} from './device-incidents';
 import {isFinance, isBankReceipt, isBankRequest, isBankReturn, matchAllocationScans, mayDecideMovement,
- directServiceMovement, mayCheckAllocation, mayPrepareAllocation, mayReviewAllocation, movementAllowed, movementReviewers, serialKey, visibleNotices,
+ directServiceMovement, mayCheckAllocation, mayPrepareAllocation, mayReviewAllocation, movementAllowed, movementReviewers, mayWithdraw, serialKey, visibleNotices,
  type NoticeKind, type WorkflowNotice} from './workflow-rules';
 import {validateRepresentative} from './representative-import-data';
 import {validateReceipt,type ServiceReceipt} from './service-receipt';
@@ -16,11 +16,11 @@ export type ManagerRole='DeviceManagers'|'OperationsManagers'|'FinanceManagers'|
 import {canOpenPage,permitted,commandPermission,type Permission,type WorkspacePage} from './account-permissions';
 export type Identity={staffRole?:string;allowedPages?:WorkspacePage[];permissions?:Permission[];id:string;name:string;code?:string;role:ManagerRole|null;canEdit?:boolean};
 export type Approval={status:'pending'|'approved';requestedBy:string;requestedRole:ManagerRole;approvedBy?:string;approvedName?:string;approvedAt?:string;approvedRole?:ManagerRole};
-export type Event={id:string;batch:string;at:string;actor:string;action:string;device:string;tid:string;note:string;before:Device|null;after:Device;approval?:Approval;relatedEvent?:string;requestId?:string;phase?:'requested'|'approved'|'rejected';actorId?:string;actorCode?:string;actorRole?:ManagerRole;staffRole?:string;repBefore?:Rep;repAfter?:Rep};
-export type DecisionStatus='pending'|'approved'|'rejected';
+export type Event={id:string;batch:string;at:string;actor:string;action:string;device:string;tid:string;note:string;before:Device|null;after:Device;approval?:Approval;relatedEvent?:string;requestId?:string;phase?:'requested'|'approved'|'rejected'|'withdrawn';actorId?:string;actorCode?:string;actorRole?:ManagerRole;staffRole?:string;repBefore?:Rep;repAfter?:Rep};
+export type DecisionStatus='pending'|'approved'|'rejected'|'withdrawn';
 export type Decision={staffRole?:string;actorId:string;actorCode?:string;actor:string;role:ManagerRole;at:string;reason:string};
 export type Change={before:Device|null;after:Device;status?:DecisionStatus;decision?:Decision};
-export type AllocationStage='requested'|'preparing'|'financeCheck'|'operations'|'revision'|'completed'|'rejected';
+export type AllocationStage='requested'|'preparing'|'financeCheck'|'operations'|'revision'|'completed'|'rejected'|'withdrawn';
 export type Allocation={destination?:ReturnType<typeof destination>;rep:string;bank?:string;reviewRole?:ManagerRole;count:number;stage:AllocationStage;preparedBy?:string;
  commands?:any[];history:(Decision&{stage:AllocationStage})[]};
 export type CustodyRequest={staffRole?:string;id:string;code?:string;flow?:'bank'|'movement';allocation?:Allocation;at:string;actor:string;actorId:string;actorCode?:string;role:ManagerRole;status:DecisionStatus|'mixed';command:any;changes:Change[];decision?:Decision};
@@ -179,7 +179,7 @@ function commandData(c:any){
  if(c.type==='intake')return {type:c.type,bankReference:c.bankReference?str(c.bankReference):undefined,receivedOn:c.receivedOn,action:c.action,rep:c.rep,dueDate:c.dueDate,rows:c.rows?.map((r:any)=>({tid:r?.tid,serial:r?.serial,model:r?.model})),bank:c.bank,warehouse:c.warehouse,condition:c.condition,conditions:c.conditions,note:c.note||''};
  return {type:c.type,action:c.action,dueDate:c.dueDate,ids:c.ids,...(c.action==='repairFailed'?{disposition:c.disposition}:{}),...(isIncident(c.action)?{evidence:incidentEvidence(c.action,c.evidence)}:{}),...(c.receipts&&['repair','repairFailed'].includes(c.action)?{receipts:Object.fromEntries(Object.entries(c.receipts).map(([id,value])=>[id,validateReceipt(value)]))}:{}),replacements:c.replacements,rep:c.rep,warehouse:c.warehouse,serial:c.serial,condition:c.condition,conditions:c.conditions,note:c.note||''};
 }
-function audit(s:State,r:CustodyRequest,phase:'requested'|'approved'|'rejected',identity:Identity&{role:ManagerRole},reason:string){
+function audit(s:State,r:CustodyRequest,phase:'requested'|'approved'|'rejected'|'withdrawn',identity:Identity&{role:ManagerRole},reason:string){
  const at=new Date().toISOString();
  for(const change of r.changes){
   s.events.unshift({id:crypto.randomUUID(),batch:r.id,requestId:r.id,at,actor:identity.name,actorId:identity.id,actorCode:identity.code||identity.id,actorRole:identity.role,staffRole:identity.staffRole,
@@ -456,6 +456,27 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
     device:device.id,tid,before,after:structuredClone(device)});
   return s;
  }
+ if(c.type==='withdrawRequest'){
+  const request=s.requests?.find(item=>item.id===c.requestId);
+  must(s.roleWorkflow&&request&&mayWithdraw(request,identity),'Only the submitter can withdraw an untouched pending request');
+  const reason=typeof c.reason==='string'?c.reason.trim():'';
+  must(reason&&reason.length<=1500,'Enter a withdrawal reason');
+  const decision=decisionBy(identity,reason);
+  const reviewers:ManagerRole[]=request.allocation?['FinanceLead','FinanceOfficer']:movementReviewers(request,s);
+  request.status='withdrawn';
+  request.decision=decision;
+  for(const change of request.changes){
+   change.status='withdrawn';
+   change.decision=decision;
+  }
+  if(request.allocation){
+   request.allocation.stage='withdrawn';
+   request.allocation.history.push({...decision,stage:'withdrawn'});
+  }
+  audit(s,request,'withdrawn',identity,reason);
+  notice(s,request,'withdrawn',reviewers,{reason,deviceCount:request.allocation?.count??request.changes.length});
+  return s;
+ }
  if(c.type==='readNotice'){
   const entry=visibleNotices(s,identity).find(item=>item.id===c.noticeId);
   must(entry,'Notification not found');
@@ -522,5 +543,5 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
 export function confirmedMovement(event: Event) {
   return event.phase === 'approved' ||
     (!event.phase && !event.repAfter && !event.relatedEvent && event.approval?.status !== 'pending' &&
-      !/^(requested|rejected):/i.test(event.action));
+      !/^(requested|rejected|withdrawn):/i.test(event.action));
 }

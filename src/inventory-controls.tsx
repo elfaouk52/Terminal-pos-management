@@ -18,7 +18,7 @@ export const flagLabels: Record<StockFlag, string> = {
 
 export const statusTitle = (status: InventoryStatus) => t(status==='other'?'Unclassified status':status==='stopped'?'Stopped devices':labels[status]);
 export const movementTitle = (type: MovementType) => t(type==='intake'?'Bank intake':actions[type]||'Other movement');
-export const movementActionTitle = (action:string) => action.replace(/^(requested|approved|rejected):\s*/i,'')
+export const movementActionTitle = (action:string) => action.replace(/^(requested|approved|rejected|withdrawn):\s*/i,'')
   .split(' + ').map(t).join(' · ');
 
 export function dimensionTitle(index: InventoryIndex, dimension: InventoryDimension, value: string) {

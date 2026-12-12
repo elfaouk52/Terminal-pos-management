@@ -6,6 +6,12 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+'withdrawn':'مسحوب',
+'Withdraw request':'سحب الطلب',
+'Only the submitter can withdraw an untouched pending request':'يمكن لمقدّم الطلب وحده سحبه قبل بدء المراجعة',
+'Enter a withdrawal reason':'أدخل سبب السحب',
+'Confirm withdrawal':'تأكيد السحب',
+'Withdrawal releases reservations without changing custody.':'يحرر السحب الأجهزة المحجوزة دون تغيير العهدة.',
 'Supervisor':'المشرف',
 'No supervisor':'بدون مشرف',
 'Supervisors and activity':'المشرفون وإدارة النشاط',

@@ -13,7 +13,7 @@ import {addScans} from './scanner';
 import RequestPanel, {itemStatus, requestKind} from './requests';
 import {
   movementReviewers, visibleNotices, batchTotals, isBankReceipt, isBankRequest, isBankReturn, matchAllocationScans,
-  mayCheckAllocation, mayDecideMovement, mayPrepareAllocation, mayReviewAllocation, requestCode, serialKey,
+  mayWithdraw, mayCheckAllocation, mayDecideMovement, mayPrepareAllocation, mayReviewAllocation, requestCode, serialKey,
   type NoticeKind,
 } from './workflow-rules';
 
@@ -24,7 +24,7 @@ const date = (value: string) => new Intl.DateTimeFormat(workspaceLocale(), {
 const stages = {
   financeCheck:'Awaiting second Finance approval', requested: 'Awaiting Finance approval', preparing: 'Awaiting Finance scan',
   operations: 'Awaiting Operations scan', revision: 'Returned to Finance for review',
-  completed: 'Allocation completed', rejected: 'Allocation request declined',
+  withdrawn:'withdrawn', completed: 'Allocation completed', rejected: 'Allocation request declined',
 };
 
 export function requestProgress(request:CustodyRequest,state:State){
@@ -233,12 +233,24 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
         </>}
       </dl>
       {state.roleWorkflow&&!a&&request.status==='pending'&&<p>{request.actorId===identity?.id&&<>{t('You submitted this request.')} </>}{reviewerLabel(request,state)}</p>}
-      {a&&<AllocationSteps allocation={a}/>}
+      {a&&a.stage!=='withdrawn'&&<AllocationSteps allocation={a}/>}
+      {state.roleWorkflow&&mayWithdraw(request,identity)&&<details>
+        <summary>{t('Withdraw request')}</summary>
+        <form onSubmit={e=>{
+          e.preventDefault();
+          const reason=String(new FormData(e.currentTarget).get('reason')||'').trim();
+          if(reason&&!busy)void save({type:'withdrawRequest',requestId:request.id,reason});
+        }}>
+          <p>{t('Withdrawal releases reservations without changing custody.')}</p>
+          <label>{t('Enter a withdrawal reason')}<textarea name="reason" required maxLength={1500}/></label>
+          <button className="danger-outline" disabled={busy}>{t('Confirm withdrawal')}</button>
+        </form>
+      </details>}
       <IncidentSummary value={request.command.evidence}/>
       {request.command.note&&<p>{t(request.command.note)}</p>}
       {request.decision&&<p>{t('Decision by')} <ActorLabel record={request.decision}/> · {t('Account code')}: <bdi>{request.decision.actorCode||'—'}</bdi> · <bdi>{date(request.decision.at)}</bdi>{decisionReason&&<> · {t(decisionReason)}</>}</p>}
       {isBankReceipt(request)&&<p>{t('Bank receipt date')} · {request.command.receivedOn||t('Not recorded')}{request.command.bankReference&&<> · {t('Bank document reference')} · <bdi>{request.command.bankReference}</bdi></>}</p>}
-      {a&&!request.changes.length?<p className="allocation-note">{t('Serials appear after Finance scans the requested devices.')}</p>:
+      {a&&!request.changes.length?request.status!=='pending'?null:<p className="allocation-note">{t('Serials appear after Finance scans the requested devices.')}</p>:
         <Totals devices={request.changes.map(change=>change.after)}/>}
       {staged&&request.changes.length>0&&<ScrollableTable label="Request code"><table>
         <thead><tr>{['TID','Serial','Bank','Model','Charger','Screen','Note','Request status'].map(label=><th key={label}>{t(label)}</th>)}</tr></thead>
@@ -337,7 +349,7 @@ const labels:Record<NoticeKind,string>={
   allocationReview:'Allocation request awaiting Finance approval',allocationPreparing:'Finance approved allocation preparation',
   allocationDeclined:'Finance declined the allocation request',allocationReady:'Allocation ready for Operations review',
   allocationRevision:'Operations returned the allocation for review',allocationApproved:'Operations approved the allocation',
-  movementReview:'Movement awaiting Finance approval',movementApproved:'Movement approved',movementRejected:'Movement rejected',
+  withdrawn:'withdrawn',movementReview:'Movement awaiting Finance approval',movementApproved:'Movement approved',movementRejected:'Movement rejected',
 };
 
 export function Notifications({state,identity,unread,onOpen,onRead,busy,legacyRequests,seenLegacy=[]}: {

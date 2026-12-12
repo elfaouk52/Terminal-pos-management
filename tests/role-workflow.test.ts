@@ -457,3 +457,40 @@ test('blocked allocation can be declined by its preparer with a recorded reason'
  assert.equal(visibleNotices(next,operations)[0].reason,decline.reason);
  assert.deepEqual(next.devices,s.devices);
 });
+
+test('withdrawal is private to the maker, releases the bank batch and keeps its audit',()=>{
+ const s=act(state(),intake,officer);
+ const withdraw={type:'withdrawRequest',requestId:current(s).id,reason:'Incorrect file'};
+ for(const actor of [lead,owner,operations,{...officer,permissions:[]},{...officer,allowedPages:[]}])
+  assert.throws(()=>act(s,withdraw,actor));
+ assert.throws(()=>act(s,{...withdraw,reason:' '},officer));
+ const next=act(s,withdraw,officer);
+ assert.equal(current(next).status,'withdrawn');
+ assert.equal(next.events[0].phase,'withdrawn');
+ assert.equal(next.events[0].note,withdraw.reason);
+ assert.deepEqual(next.devices,[]);
+ assert.deepEqual(visibleNotices(next,lead).map(n=>n.kind),['withdrawn']);
+ assert.throws(()=>approve(next));
+ assert.throws(()=>act(next,withdraw,officer));
+ assert.equal(current(act(next,intake,officer)).code,'REQ2');
+});
+
+test('withdrawal cannot reverse a partial decision or a started allocation',()=>{
+ const s=stock();
+ const move={type:'action',action:'assign',rep:rep.id,ids:s.devices.map(d=>d.id),condition:good,note:'Dispatch'};
+ const pending=act(s,move,officer);
+ const withdraw={type:'withdrawRequest',requestId:current(pending).id,reason:'Wrong rep'};
+ const partial=act(pending,{type:'approve',requestId:withdraw.requestId,deviceIds:[move.ids[0]]},lead);
+ assert.throws(()=>act(partial,withdraw,officer));
+ const released=act(pending,withdraw,officer);
+ assert.deepEqual(released.devices,s.devices);
+ assert.equal(current(act(released,move,officer)).status,'pending');
+ const requested=act(s,{type:'requestAllocation',rep:rep.id,bank:'SNB',count:2},operations);
+ const requestId=current(requested).id;
+ const withdrawn=act(requested,{...withdraw,requestId},operations);
+ assert.equal(current(withdrawn).allocation?.history.at(-1)?.stage,'withdrawn');
+ assert.equal(visibleNotices(withdrawn,lead)[0].deviceCount,2);
+ assert.throws(()=>act(withdrawn,{type:'openAllocation',requestId},officer));
+ const preparing=act(requested,{type:'openAllocation',requestId},officer);
+ assert.throws(()=>act(preparing,{...withdraw,requestId},operations));
+});
