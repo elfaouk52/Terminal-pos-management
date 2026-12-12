@@ -180,7 +180,7 @@ export default function Maintenance({state,canEdit,busy,submit,viewDevice}:Props
           onClick={()=>{setFilter(String(id));setEditing('');setPage(0)}}>{t(String(title))} ({count})</button>)}
       </div>
       <div className="toolbar">        <select aria-label={t("Maintenance approval status")} value={approval} onChange={e=>{setApproval(e.target.value);setPage(0)}}>
-          <option value="all">{t("All approval statuses")}</option>{['pending','approved','rejected'].map(s=><option key={s} value={s}>{t(s)}</option>)}
+          <option value="all">{t("All approval statuses")}</option>{['pending','approved','rejected','withdrawn'].map(s=><option key={s} value={s}>{t(s)}</option>)}
         </select>
       </div>
       </div><div className="tablewrap mobile-records"><table><thead><tr><th>{t("Terminal / serial")}</th><th>{t("Service status")}</th>

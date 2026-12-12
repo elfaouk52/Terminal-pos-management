@@ -80,7 +80,7 @@ export default function InventoryRegister({
       </select></label>
       <label>{t('Approval')}<select value={filters.approval||''} onChange={event=>update({...filters,approval:event.target.value})}>
         <option value="">{t('All approval statuses')}</option>
-        {['pending','approved','rejected'].map(status=><option key={status} value={status}>{t(status)}</option>)}
+        {['pending','approved','rejected','withdrawn'].map(status=><option key={status} value={status}>{t(status)}</option>)}
       </select></label>
       {page!=='Trash'&&<label>{t('Filter by stock condition')}<select value={filters.flag||''} onChange={event=>update({...filters,flag:(event.target.value||undefined) as StockFlag|undefined})}>
         <option value="">{t('All')}</option>{Object.entries(flagLabels).map(([id,label])=><option key={id} value={id}>{t(label)}</option>)}

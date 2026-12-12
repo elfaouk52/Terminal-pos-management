@@ -85,3 +85,6 @@ and approval time.
 - The allocation captures the requested destination at creation. Current availability is checked again before handover. Inventory grouping uses the current reporting line. Directory changes are recorded separately from physical device movements.
 - Finance or Operations proposes archiving. The owner reviews these proposals, including pending staff archive requests. The owner restores archived records directly. Older owner-originated proposals retain their previous reviewer route. Archive never purges history.
 - In the five-role workflow a terminal ID is unique within its bank, including archived records and pending reservations. Serial numbers remain unique across banks. The legacy workflow retains global TID uniqueness. Use the bank with the TID in reconciliation.
+
+### Withdrawal
+In the five-role workflow the original submitter must still have the submitting role, action permission and approval page access. Withdrawal requires a reason and applies to the whole pending request only. A partial decision or Finance opening an allocation prevents withdrawal. Withdrawal releases reservations, keeps the original request number and history, and replaces the actionable alert for reviewers. No inventory, custody or confirmed movement is created. A corrected submission receives a new code.

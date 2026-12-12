@@ -73,7 +73,7 @@ export default function MovementRegister({state,index,focus,change,location,open
         <option value="">{t('All types')}</option>{movementTypes.map(type=><option key={type} value={type}>{movementTitle(type)}</option>)}
       </select></label>
       <label>{t('Approval')}<select value={approval} onChange={event=>{setApproval(event.target.value);setPage(0);}}>
-        <option value="">{t('All approval statuses')}</option>{['pending','approved','rejected'].map(type=><option key={type} value={type}>{t(type)}</option>)}
+        <option value="">{t('All approval statuses')}</option>{['pending','approved','rejected','withdrawn'].map(type=><option key={type} value={type}>{t(type)}</option>)}
       </select></label>
       <label className="movement-check"><input type="checkbox" checked={!!focus.confirmed} onChange={event=>refine({...focus,confirmed:event.target.checked})}/>{t('Confirmed movements only')}</label>
       {hasFilters&&<button onClick={clear}>{t('Clear filters')}</button>}

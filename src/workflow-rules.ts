@@ -15,7 +15,7 @@ export const isBankRequest = (request: CustodyRequest) => isBankReceipt(request)
 
 export type NoticeKind = 'bankReview' | 'bankReceived' | 'bankReturned' | 'financeReview' |
   'allocationReview' | 'allocationPreparing' | 'allocationDeclined' | 'allocationReady' |
-  'allocationRevision' | 'allocationApproved' | 'movementReview' | 'movementApproved' | 'movementRejected';
+  'allocationRevision' | 'allocationApproved' | 'movementReview' | 'movementApproved' | 'movementRejected' | 'withdrawn';
 export type WorkflowNotice = {
   id: string;
   requestId: string;
@@ -31,6 +31,7 @@ export function visibleNotices(state: State, identity: Identity) {
   if (!canOpenPage(identity,'Approvals')) return [];
   const requests=new Map(state.requests?.map(request=>[request.id,request]));
   return (state.notices||[]).filter(notice=>{
+    if(requests.get(notice.requestId)?.status==='withdrawn'&&notice.kind!=='withdrawn')return false;
     if(identity.role==='Owner')return true;
     const request=requests.get(notice.requestId);
     const review=['financeReview','bankReview','movementReview'].includes(notice.kind);
@@ -117,4 +118,13 @@ export function matchAllocationScans(request: CustodyRequest, scans: string[], e
   const missing = [...expected.keys()].filter(serial => !scanned.has(serial) && !exclusions.has(serial));
   const verified = [...expected].filter(([serial]) => scanned.has(serial) && !exclusions.has(serial)).map(([, change]) => change);
   return {unexpected, invalidExclusions, missing, verified};
+}
+
+// A review that has started cannot be erased by the submitter.
+export function mayWithdraw(request:CustodyRequest,identity:Identity|null|undefined){
+  if(!identity?.id || identity.id!==request.actorId || identity.role!==request.role ||
+    !canOpenPage(identity,'Approvals') || request.status!=='pending' || request.decision ||
+    request.changes.some(change=>change.decision || (change.status && change.status!=='pending')))return false;
+  if(request.allocation)return request.allocation.stage==='requested' && permitted(identity,'request');
+  return permitted(identity,isBankReceipt(request)?'receive':isBankReturn(request)?'bankReturn':'movement');
 }
