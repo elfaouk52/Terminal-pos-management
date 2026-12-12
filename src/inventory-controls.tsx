@@ -7,7 +7,7 @@ import {
 } from './inventory-model';
 
 export const dimensionLabels: Record<InventoryDimension, string> = {
-  bank: 'Bank', model: 'Model', warehouse: 'Warehouse', rep: 'Representative', region: 'Region', city: 'City',
+  bank: 'Bank', model: 'Model', warehouse: 'Warehouse', rep: 'Representative', supervisor:'Supervisor', region: 'Region', city: 'City',
 };
 
 export const flagLabels: Record<StockFlag, string> = {
@@ -22,6 +22,7 @@ export const movementActionTitle = (action:string) => action.replace(/^(requeste
   .split(' + ').map(t).join(' · ');
 
 export function dimensionTitle(index: InventoryIndex, dimension: InventoryDimension, value: string) {
+  if (dimension==='supervisor') return value ? index.supervisors.get(value)?.name||value : t('No supervisor');
   if (dimension==='rep') return value ? index.reps.get(value)?.name || value : t('No representative');
   if (!value) return t(dimension==='warehouse'?'Outside warehouse':'Not recorded');
   return dimension==='model'||dimension==='city'?value:t(value);

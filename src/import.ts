@@ -38,7 +38,7 @@ export function cellText(cell:any):string{
 }
 
 export type ImportProblem = {line:number; field:string; message:string};
-export function reviewImport(matrix:string[][], devices:{tid:string;serial:string}[]) {
+export function reviewImport(matrix:string[][], devices:{tid:string;serial:string;bank?:string}[],bank?:string) {
   const issues:ImportProblem[]=[];
   const rows:{line:number;row:ImportRow}[]=[];
   const indexed=matrix.map((cells,i)=>({line:i+1,cells:cells.map(v=>v.trim())})).filter(r=>r.cells.some(Boolean));
@@ -55,7 +55,7 @@ export function reviewImport(matrix:string[][], devices:{tid:string;serial:strin
     issues.push({line:records[200].line,field:'Batch',message:'Maximum 200 devices per import. Split this file into smaller batches.'});
     return {rows,issues};
   }
-  const inventory={tid:new Set(devices.map(d=>d.tid.toLowerCase())),serial:new Set(devices.map(d=>d.serial.toLowerCase()))};
+  const inventory={tid:new Set(devices.filter(d=>!bank||!d.bank||d.bank===bank).map(d=>d.tid.trim().toLowerCase())),serial:new Set(devices.map(d=>d.serial.toLowerCase()))};
   const seen={tid:new Map<string,number>(),serial:new Map<string,number>()};
   for(const {line,cells} of records){
     const [tid,serial,model]=(header?columns:[0,1,2]).map(i=>cells[i]||'');

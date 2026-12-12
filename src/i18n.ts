@@ -6,6 +6,27 @@ export function setLanguage(language:Language){if(language!=='ar'&&language!=='e
 if(typeof window!=='undefined'){try{setLanguage(localStorage.getItem('pos-language')==='ar'?'ar':'en')}catch{}}
 export function useLanguage(){return useSyncExternalStore(fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},()=>current,()=>'en' as Language)}
 const strings:Record<string,string>={
+'Supervisor':'المشرف',
+'No supervisor':'بدون مشرف',
+'Supervisors and activity':'المشرفون وإدارة النشاط',
+'New supervisor':'مشرف جديد',
+'Change activity':'تغيير حالة النشاط',
+'Reason':'السبب',
+'Inactive':'غير نشط',
+'Active':'نشط',
+'Activate':'تفعيل',
+'Deactivate':'تعطيل',
+'Deactivation blocks new assignments and preserves current custody.':'يوقف التعطيل التخصيصات الجديدة ويحافظ على العهد الحالية.',
+'Organization history':'سجل التغييرات الإدارية',
+'Representative or supervisor is inactive':'المندوب أو المشرف غير نشط',
+'Choose an active supervisor in the same region':'اختر مشرفًا نشطًا في المنطقة نفسها',
+'Enter a reason for the change':'أدخل سبب التغيير',
+'Enter supervisor name, code and region':'أدخل اسم المشرف وكوده والمنطقة',
+'Supervisor code already exists':'كود المشرف مستخدم بالفعل',
+'Reassign linked representatives first':'انقل المناديب المرتبطين أولًا',
+'Code':'الكود',
+'Save':'حفظ',
+
   "Serials appear after Finance scans the requested devices.": "تظهر السيريالات هنا بعد مسح الأجهزة المطلوبة من مسؤول المالية.",
   "Allocation progress": "مراحل التخصيص",
   "Custody recorded": "تسجيل العهدة",

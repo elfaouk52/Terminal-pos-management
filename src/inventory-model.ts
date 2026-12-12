@@ -5,7 +5,7 @@ import {requestCode} from './workflow-rules';
 
 export const inventoryStatuses = ['warehouse', 'assigned', 'maintenance', 'terminated', 'stopped', 'other'] as const;
 export type InventoryStatus = typeof inventoryStatuses[number];
-export const inventoryDimensions = ['bank', 'model', 'warehouse', 'rep', 'region', 'city'] as const;
+export const inventoryDimensions = ['bank', 'model', 'warehouse', 'rep', 'supervisor', 'region', 'city'] as const;
 export type InventoryDimension = typeof inventoryDimensions[number];
 export type InventoryScope = Partial<Record<InventoryDimension, string>>;
 export type StockFlag = 'available' | 'reserved' | 'missingCharger' | 'damage' | 'overdue' | 'bankEligible';
@@ -65,7 +65,7 @@ export function inventoryIndex(state: State) {
   }
   const eventTimes = latestEventTimes(state.events);
   const tracked = state.devices.filter(device => !device.archived);
-  return {reps, requests, devices, tracked, pendingByDevice, latestRequest, latestApproval, eventTimes, proposedIntakes};
+  return {supervisors:new Map(state.supervisors?.map(p=>[p.id,p])),reps, requests, devices, tracked, pendingByDevice, latestRequest, latestApproval, eventTimes, proposedIntakes};
 }
 
 export type InventoryIndex = ReturnType<typeof inventoryIndex>;
@@ -73,6 +73,7 @@ export type InventoryIndex = ReturnType<typeof inventoryIndex>;
 function dimensionValue(device: Device, rep: Rep | undefined, dimension: InventoryDimension) {
   switch (dimension) {
     case 'rep': return device.rep || '';
+    case 'supervisor': return rep?.supervisorId||'';
     case 'region': return rep?.region || '';
     case 'city': return rep?.city || '';
     default: return device[dimension] || '';
@@ -84,6 +85,7 @@ export function dimensionOptions(state: State, index: InventoryIndex, dimension:
   switch (dimension) {
     case 'model': deviceModels(state).forEach(value=>options.add(value));break;
     case 'bank': state.banks.forEach(value => options.add(value)); break;
+    case 'supervisor': state.supervisors?.forEach(p=>options.add(p.id)); break;
     case 'region': state.regions.forEach(value => options.add(value)); break;
     case 'warehouse': state.warehouses.forEach(value => options.add(value)); break;
     case 'rep': state.reps.forEach(value => options.add(value.id)); break;
@@ -111,7 +113,7 @@ const riyadhDate = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh'
 export function filterInventory(devices: Device[], index: InventoryIndex, filter: InventoryFilter) {
   const scope = Object.entries(filter.scope || {}) as [InventoryDimension, string][];
   const query = filter.query?.trim().toLowerCase();
-  const needsRepresentative = scope.some(([key]) => key === 'region' || key === 'city') || !!query;
+  const needsRepresentative = scope.some(([key]) => key === 'supervisor' || key === 'region' || key === 'city') || !!query;
   const today = filter.flag==='overdue' ? riyadhDate() : undefined;
   return devices.filter(device => {
     if (!!device.archived !== !!filter.archived || (filter.archived&&device.status==='terminated') ||

@@ -54,12 +54,13 @@ export function movementAllowed(state: State, identity: Identity | null | undefi
   if (['maintenance','repair','repairFailed'].includes(action)) return directServiceMovement(state,identity,action);
   if (action === 'assign') return isFinance(identity.role);
   if (action === 'restore') return identity.role === 'Owner';
-  if (action === 'archive') return identity.role==='Owner'||identity.role==='OperationsManagers'||isFinance(identity.role);
+  if (action === 'archive') return identity.role==='OperationsManagers'||isFinance(identity.role);
   return identity.role === 'OperationsManagers' || isFinance(identity.role);
 }
 
 export function movementReviewers(request: CustodyRequest, state: Pick<State,'roleWorkflow'>): ManagerRole[] {
   if (!state.roleWorkflow) return ['FinanceManagers','OperationsManagers'];
+  if (request.command.action==='archive'&&request.role!=='Owner') return ['Owner'];
   if (request.role==='FinanceLead') return ['FinanceOfficer'];
   if (request.role==='FinanceOfficer') return ['FinanceLead'];
   if (request.role==='OperationsManagers'||isBankRequest(request)) return [...financeRoles];

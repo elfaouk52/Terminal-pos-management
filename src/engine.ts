@@ -10,9 +10,10 @@ export function currentCondition(value:Condition):Condition{
 }
 export type ServiceRecord={dispatchCondition?:Condition;status:'open'|'unrepaired'|'repaired';sentAt?:string;dueDate?:string;resolvedAt?:string;receipt?:ServiceReceipt;note?:string};
 export type Device={incident?:IncidentEvidence;service?:ServiceRecord;id:string;tid:string;serial:string;model:string;bank:string;warehouse:string;rep:string;status:string;condition:Condition;archived:boolean;created:string;updated:string;serials:string[]};
-export type Rep={id:string;name:string;region:string;code?:string;phone?:string;city?:string};
+import {destination,updateOrganization,validateLink,type Supervisor,type OrgEvent} from './organization';
+export type Rep={active?:boolean;supervisorId?:string;id:string;name:string;region:string;code?:string;phone?:string;city?:string};
 export type ManagerRole='DeviceManagers'|'OperationsManagers'|'FinanceManagers'|'FinanceLead'|'FinanceOfficer'|'Owner';
-import {permitted,commandPermission,type Permission,type WorkspacePage} from './account-permissions';
+import {canOpenPage,permitted,commandPermission,type Permission,type WorkspacePage} from './account-permissions';
 export type Identity={staffRole?:string;allowedPages?:WorkspacePage[];permissions?:Permission[];id:string;name:string;code?:string;role:ManagerRole|null;canEdit?:boolean};
 export type Approval={status:'pending'|'approved';requestedBy:string;requestedRole:ManagerRole;approvedBy?:string;approvedName?:string;approvedAt?:string;approvedRole?:ManagerRole};
 export type Event={id:string;batch:string;at:string;actor:string;action:string;device:string;tid:string;note:string;before:Device|null;after:Device;approval?:Approval;relatedEvent?:string;requestId?:string;phase?:'requested'|'approved'|'rejected';actorId?:string;actorCode?:string;actorRole?:ManagerRole;staffRole?:string;repBefore?:Rep;repAfter?:Rep};
@@ -20,10 +21,10 @@ export type DecisionStatus='pending'|'approved'|'rejected';
 export type Decision={staffRole?:string;actorId:string;actorCode?:string;actor:string;role:ManagerRole;at:string;reason:string};
 export type Change={before:Device|null;after:Device;status?:DecisionStatus;decision?:Decision};
 export type AllocationStage='requested'|'preparing'|'financeCheck'|'operations'|'revision'|'completed'|'rejected';
-export type Allocation={rep:string;bank?:string;reviewRole?:ManagerRole;count:number;stage:AllocationStage;preparedBy?:string;
+export type Allocation={destination?:ReturnType<typeof destination>;rep:string;bank?:string;reviewRole?:ManagerRole;count:number;stage:AllocationStage;preparedBy?:string;
  commands?:any[];history:(Decision&{stage:AllocationStage})[]};
 export type CustodyRequest={staffRole?:string;id:string;code?:string;flow?:'bank'|'movement';allocation?:Allocation;at:string;actor:string;actorId:string;actorCode?:string;role:ManagerRole;status:DecisionStatus|'mixed';command:any;changes:Change[];decision?:Decision};
-export type State={models?:string[];devices:Device[];events:Event[];reps:Rep[];regions:string[];banks:string[];warehouses:string[];requests?:CustodyRequest[];roleWorkflow?:boolean;requestSequence?:number;notices?:WorkflowNotice[]};
+export type State={supervisors?:Supervisor[];orgHistory?:OrgEvent[];models?:string[];devices:Device[];events:Event[];reps:Rep[];regions:string[];banks:string[];warehouses:string[];requests?:CustodyRequest[];roleWorkflow?:boolean;requestSequence?:number;notices?:WorkflowNotice[]};
 export function deviceModels(state:State){
  return [...new Set([...(state.models||[]),...state.devices.map(device=>device.model),'Newland N950','Newland N910'])].filter(Boolean).sort();
 }
@@ -60,6 +61,7 @@ function execute(source:State,c:any,actor:string):State{
  const s=structuredClone(source),now=new Date().toISOString(),batch=crypto.randomUUID();
  const log=(action:string,before:Device|null,after:Device,note:string)=>s.events.unshift({id:crypto.randomUUID(),batch,at:now,actor,action,device:after.id,tid:after.tid,note,before:before?structuredClone(before):null,after:structuredClone(after)});
  if(c.type==='settings'){
+  if(['supervisors','staffActivity'].includes(c.kind)){updateOrganization(s,c);return s;}
   if(c.kind==='repImport'){
    must(Array.isArray(c.rows)&&c.rows.length>=1&&c.rows.length<=200,'Import 1–200 representatives per batch');
    for(const [index,row] of c.rows.entries()){
@@ -75,18 +77,18 @@ function execute(source:State,c:any,actor:string):State{
    must(code&&phone&&city,'Representative code, phone and city are required');
    must(/^[+0-9() -]{7,30}$/.test(phone),'Enter a valid phone number');
    must(!s.reps.some(r=>r.id!==existing?.id&&r.code?.toLowerCase()===code.toLowerCase()),'Representative code already exists');
-   const updated:Rep={id:existing?.id||crypto.randomUUID(),name,region:c.region,code,phone,city};if(existing){const before=structuredClone(existing);Object.assign(existing,updated);for(const d of s.devices.filter(d=>d.rep===existing.id)){log('Representative updated',d,d,'Representative profile updated');s.events[0].repBefore=before;s.events[0].repAfter=structuredClone(updated);}}else s.reps.push(updated);}
+   const updated:Rep={...existing,supervisorId:c.supervisorId??existing?.supervisorId??'',id:existing?.id||crypto.randomUUID(),name,region:c.region,code,phone,city};validateLink(s,updated,existing);if(existing){const before=structuredClone(existing);Object.assign(existing,updated);for(const d of s.devices.filter(d=>d.rep===existing.id)){log('Representative updated',d,d,'Representative profile updated');s.events[0].repBefore=before;s.events[0].repAfter=structuredClone(updated);}}else s.reps.push(updated);}
   else {if(c.kind==='models')s.models=deviceModels(s);must(['regions','banks','warehouses','models'].includes(c.kind),'Invalid category');const list=s[c.kind as 'regions'];must(!list.includes(name),'Name already exists');list.push(name)}
   return s;
  }
  if(c.type==='intake'){
   must(Array.isArray(c.rows)&&c.rows.length>0&&c.rows.length<=200,'Enter 1–200 devices per intake');must(s.devices.length+c.rows.length<=5000,'Workspace limit: 5,000 device records');
   must(s.banks.includes(c.bank)&&s.warehouses.includes(c.warehouse),'Select bank and warehouse');const cond=condition(c.condition),note=str(c.note||'',1500);
-  for(const [index,row] of c.rows.entries()){for(const key of ['tid','serial','model'])must(typeof row?.[key]==='string'&&row[key].trim(),`Row ${index+1}: ${key.toUpperCase()} is required.`);const tid=str(row.tid),serial=str(row.serial),model=str(row.model);must(tid&&serial&&model,'TID, serial and model are required');must(!s.devices.some(d=>d.tid.toLowerCase()===tid.toLowerCase()),'TID already exists: '+tid);must(!s.devices.some(d=>d.serial.toLowerCase()===serial.toLowerCase()),'Serial already exists: '+serial);
+  for(const [index,row] of c.rows.entries()){for(const key of ['tid','serial','model'])must(typeof row?.[key]==='string'&&row[key].trim(),`Row ${index+1}: ${key.toUpperCase()} is required.`);const tid=str(row.tid),serial=str(row.serial),model=str(row.model);must(tid&&serial&&model,'TID, serial and model are required');must(!s.devices.some(d=>(!s.roleWorkflow||d.bank===c.bank)&&d.tid.trim().toLowerCase()===tid.toLowerCase()),'TID already exists: '+tid);must(!s.devices.some(d=>d.serial.toLowerCase()===serial.toLowerCase()),'Serial already exists: '+serial);
    const d:Device={id:crypto.randomUUID(),tid,serial,model,bank:c.bank,warehouse:c.warehouse,rep:'',status:'warehouse',condition:deviceCondition(c.conditions,serial)??cond,archived:false,created:now,updated:now,serials:[serial]};if(c.action){
     must(['assign','maintenance','terminate'].includes(c.action),'Invalid movement for new intake');
     must(note,'A movement reference or note is required');
-    if(c.action==='assign'){must(s.reps.some(r=>r.id===c.rep),'Select representative');d.status='assigned';d.rep=c.rep;}
+    if(c.action==='assign'){destination(s,c.rep);d.status='assigned';d.rep=c.rep;}
     if(c.action==='maintenance'){d.status='maintenance';d.service={...beginService(now,c.dueDate,note),dispatchCondition:structuredClone(d.condition)};}
     if(c.action==='terminate')d.status='terminated';
     d.warehouse='';
@@ -113,7 +115,7 @@ function execute(source:State,c:any,actor:string):State{
    if(before.status==='maintenance'&&d.service)d.service.resolvedAt=now;
   }
   if(!['archive','restore'].includes(c.action))must(d.status!=='terminated','Terminated devices cannot be moved');
-  if(c.action==='assign'){must(d.status==='warehouse','Return the device to the warehouse before assigning it to a representative');must(s.reps.some(r=>r.id===c.rep),'Select representative');must(c.rep!==d.rep,'Device is already with this representative');d.rep=c.rep;d.warehouse='';d.status='assigned';}
+  if(c.action==='assign'){must(d.status==='warehouse','Return the device to the warehouse before assigning it to a representative');destination(s,c.rep);must(c.rep!==d.rep,'Device is already with this representative');d.rep=c.rep;d.warehouse='';d.status='assigned';}
   if(c.action==='warehouse'){must(d.status==='assigned','Only assigned devices can be returned; use Receive from maintenance for repairs');must(s.warehouses.includes(c.warehouse),'Select warehouse');d.status='warehouse';d.rep='';d.warehouse=c.warehouse;}
   if(c.action==='maintenance'){must(['warehouse','assigned'].includes(d.status),'Device is already under maintenance');d.status='maintenance';if(!s.roleWorkflow){d.rep='';d.warehouse='';}d.service={...beginService(now,c.dueDate,note),dispatchCondition:structuredClone(deviceCondition(c.conditions,id)??cond)};}
   if(c.action==='repairFailed'){
@@ -209,7 +211,7 @@ function reserveChanges(s:State, changes:Change[], except?:string) {
  for(const ch of changes){
   must(!reserved.some(x=>x.after.id===ch.after.id),'Device already has a pending request');
   must(!reserved.some(x=>serialKey(x.after.serial)===serialKey(ch.after.serial)),'Serial is reserved by a pending request');
-  must(!reserved.some(x=>serialKey(x.after.tid)===serialKey(ch.after.tid)),'TID is reserved by a pending request');
+  must(!reserved.some(x=>(!s.roleWorkflow||x.after.bank===ch.after.bank)&&serialKey(x.after.tid)===serialKey(ch.after.tid)),'TID is reserved by a pending request');
  }
 }
 
@@ -277,6 +279,8 @@ function decideMovement(s:State,c:any,identity:Manager) {
  if(selected.length===r.changes.length)r.decision=decision;
  audit(s,{...r,changes:selected},status,identity,reason||(status==='approved'?'Approved':'Rejected'));
  if((r.flow==='bank'||s.roleWorkflow&&isBankRequest(r))&&status==='approved')notice(s,r,isBankReceipt(r)?'bankReceived':'bankReturned',['OperationsManagers']);
+ else if(s.roleWorkflow&&r.command.action==='archive')
+  notice(s,r,status==='approved'?'movementApproved':'movementRejected',[r.role],{reason,deviceCount:selected.length});
  else if(s.roleWorkflow&&!isBankRequest(r)&&(r.role==='OperationsManagers'||status==='approved'))
   notice(s,r,status==='approved'?'movementApproved':'movementRejected',['OperationsManagers'],{reason,deviceCount:selected.length});
  return s;
@@ -287,11 +291,11 @@ function allocationCommand(s:State,c:any,identity:Manager) {
  if(c.type==='requestAllocation'){
   must(identity.role==='OperationsManagers','Only Operations can request an allocation');
   must(s.banks.includes(c.bank),'Select bank');
-  must(s.reps.some(rep=>rep.id===c.rep),'Select representative');
+  const target=destination(s,c.rep);
   must(Number.isInteger(c.count)&&c.count>=1&&c.count<=200,'Enter a quantity from 1 to 200');
   const note=str(c.note||'',1500);
   const request:CustodyRequest={...identifyRequest(s,identity),command:{type:'allocation',action:'assign',note},changes:[],
-   allocation:{rep:c.rep,bank:c.bank,count:c.count,stage:'requested',history:[{...decisionBy(identity,note),stage:'requested'}]}};
+   allocation:{destination:target,rep:c.rep,bank:c.bank,count:c.count,stage:'requested',history:[{...decisionBy(identity,note),stage:'requested'}]}};
   s.requests!.unshift(request);
   notice(s,request,'allocationReview',['FinanceOfficer','FinanceLead']);
   return s;
@@ -303,17 +307,18 @@ function allocationCommand(s:State,c:any,identity:Manager) {
  const decision=decisionBy(identity,reason);
  const step=(stage:AllocationStage)=>{a.stage=stage;a.history.push({...decision,stage});};
  if(c.type==='openAllocation'||c.type==='rejectAllocationRequest'){
-  must(mayPrepareAllocation(r,identity)&&a.stage==='requested','A different Finance officer must accept this request');
+  must(mayPrepareAllocation(r,identity)&&(a.stage==='requested'||c.type==='rejectAllocationRequest'),'A different Finance officer must accept this request');
   if(c.type==='rejectAllocationRequest'){
    must(reason,'A rejection reason is required');
    r.status='rejected';r.decision=decision;step('rejected');
   }else{
-   a.preparedBy=identity.id;step('preparing');
+   destination(s,a.rep);a.preparedBy=identity.id;step('preparing');
   }
   notice(s,r,c.type==='openAllocation'?'allocationPreparing':'allocationDeclined',[r.role],{reason});
   return s;
  }
  if(c.type==='submitAllocation'){
+  destination(s,a.rep);
   must(mayPrepareAllocation(r,identity)&&['preparing','revision'].includes(a.stage),'This allocation is waiting for a Finance preparer');
   must(Array.isArray(c.commands)&&c.commands.length>=1&&c.commands.length<=2,'Invalid allocation batch');
   const commands=c.commands.map(command=>{
@@ -341,7 +346,7 @@ function allocationCommand(s:State,c:any,identity:Manager) {
    step('rejected');audit(s,r,'rejected',identity,reason);
    notice(s,r,'allocationDeclined',['OperationsManagers','FinanceLead','FinanceOfficer']);
   }else{
-   step('operations');notice(s,r,'allocationReady',['OperationsManagers']);
+   destination(s,a.rep);step('operations');notice(s,r,'allocationReady',['OperationsManagers']);
   }
   return s;
  }
@@ -354,7 +359,7 @@ function allocationCommand(s:State,c:any,identity:Manager) {
   notice(s,r,'allocationRevision',['FinanceLead','FinanceOfficer']);
   return s;
  }
- must(c.type==='confirmAllocation','Invalid operation');
+ must(c.type==='confirmAllocation','Invalid operation');destination(s,a.rep);
  for(const items of [c.scans,c.excluded]){
   must(Array.isArray(items)&&items.length<=200&&items.every(value=>typeof value==='string'&&value.trim()&&value.length<=150),'Invalid allocation scans');
  }
@@ -395,10 +400,19 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
  const canEdit=identity?.canEdit===true;
  const manager=isManager(identity);
  if(c.type==='settings'){
-  const authorized=source.roleWorkflow?identity?.role==='Owner'||(identity?.role==='OperationsManagers'&&['reps','repImport'].includes(c.kind))
+  const authorized=source.roleWorkflow?identity?.role==='Owner'||(identity?.role==='OperationsManagers'&&canOpenPage(identity,'Representatives')&&['reps','repImport','staffActivity','supervisors'].includes(c.kind))
    :manager||canEdit;
   must(authorized,'Editing requires an authorized account');
   const next=execute(source,c,identity!.name);
+  if(['reps','supervisors','staffActivity'].includes(c.kind)){
+   const kind=c.kind==='staffActivity'?c.personType:c.kind;
+   const people=(state:State)=>kind==='reps'?state.reps:state.supervisors||[];
+   const before=people(source).find(p=>p.id===c.editId);
+   const list=people(next);
+   const after=c.editId?list.find(p=>p.id===c.editId)!:list[list.length-1];
+   (next.orgHistory??=[]).unshift({at:new Date().toISOString(),actor:identity!.name,actorId:identity!.id,kind,
+    reason:c.kind==='staffActivity'?c.reason.trim():'',before:structuredClone(before),after:structuredClone(after)});
+  }
   for(const event of next.events.slice(0,next.events.length-source.events.length)){
    event.actorId=identity!.id;event.actorCode=identity!.code||identity!.id;if(manager){event.actorRole=identity.role;event.staffRole=identity.staffRole;}
   }
@@ -433,7 +447,7 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
   const tid=str(values.tid),serial=str(values.serial),model=str(values.model),bank=str(values.bank);
   must(tid&&serial&&model&&s.banks.includes(bank),'TID, serial and model are required');
   must(tid!==device.tid||serial!==device.serial||model!==device.model||bank!==device.bank,'No identity changes.');
-  must(!s.devices.some(d=>d.id!==device.id&&(lower(d.tid)===lower(tid)||lower(d.serial)===lower(serial))),'TID or serial is already in use.');
+  must(!s.devices.some(d=>d.id!==device.id&&((d.bank===bank&&lower(d.tid)===lower(tid))||lower(d.serial)===lower(serial))),'TID or serial is already in use.');
   Object.assign(device,{tid,serial,model,bank,updated:new Date().toISOString()});
   if(serial!==before.serial)device.serials.push(serial);
   reserveChanges(s,[{before,after:device}]);
@@ -496,7 +510,7 @@ export function applyCommand(source:State,c:any,_actor:string,identity?:Identity
   request.flow=isBankReceipt(request)||isBankReturn(request)?'bank':'movement';
   if(isBankReturn(request))must(new Set(changes.map(ch=>ch.after.bank)).size===1,'Select devices from the same bank');
   const reviewers=movementReviewers(request,s);
-  notice(s,request,request.flow==='bank'?'bankReview':'financeReview',reviewers);
+  notice(s,request,request.flow==='bank'?'bankReview':request.command.action==='archive'?'movementReview':'financeReview',reviewers);
  }
  s.requests.unshift(request);
  audit(s,request,'requested',identity,str(command.note||'',1500));

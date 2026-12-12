@@ -1,3 +1,4 @@
+import {isAssignable} from './organization';
 import {ServiceDate,ServiceDisposition,ConditionDifference} from './service-visit-fields';
 import {incidentEvidence,isIncident,isStopped,type IncidentEvidence} from './device-incidents';
 import {IncidentFields} from './incident-fields';
@@ -179,7 +180,7 @@ export default function Scanner({mode,state,busy,submit,allocation,allowedAction
  </fieldset>})}
 
  {!draft&&action==='assign'&&<label>{t('Representative')}<select value={rep} onChange={e=>setRep(e.target.value)}>
- <option value="">{t('Select…')}</option>{state.reps.map(person=><option key={person.id} value={person.id}>{t(person.name)}</option>)}</select></label>}
+ <option value="">{t('Select…')}</option>{state.reps.filter(p=>isAssignable(state,p)).map(person=><option key={person.id} value={person.id}>{t(person.name)}</option>)}</select></label>}
  {(mode==='intake'||action==='warehouse'||action==='repair'&&rows.some(row=>{const device=matchScan(state.devices,row,bank);if(!device)return false;const origin=serviceOrigin(state,device);return !origin.rep&&!origin.warehouse;}))&&<label>{t('Receiving warehouse')}<select value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{state.warehouses.map(w=><option key={w} value={w}>{t(w)}</option>)}</select></label>}
  {action==='maintenance'&&<ServiceDate value={dueDate} change={setDueDate} required={!!state.roleWorkflow}/>}
  {action==='repairFailed'&&state.roleWorkflow&&<ServiceDisposition value={disposition} change={setDisposition}/>} 

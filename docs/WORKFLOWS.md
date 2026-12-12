@@ -77,3 +77,11 @@ and validation errors before submission. Correct the source file and upload it
 again, then scan the serials and record each screen and charger. The physical
 receipt date and bank document reference are kept separately from the REQ code
 and approval time.
+
+### Regional structure and archive decisions (five-role workflow)
+
+- A supervisor is a directory record, not an account. The owner and Operations users with Representatives page and edit access manage supervisors and representatives. Legacy or imported representatives may remain unlinked. Supervisor codes are unique ignoring case. Move linked representatives before moving their supervisor to a different region.
+- Disabling a person requires a reason. No custody is transferred by this action. Existing assignments can be returned. An inactive representative or one reporting to an inactive supervisor cannot receive a new assignment. Finance can decline a blocked request during preparation or revision with a reason. Operations may return a prepared request for revision.
+- The allocation captures the requested destination at creation. Current availability is checked again before handover. Inventory grouping uses the current reporting line. Directory changes are recorded separately from physical device movements.
+- Finance or Operations proposes archiving. The owner reviews these proposals, including pending staff archive requests. The owner restores archived records directly. Older owner-originated proposals retain their previous reviewer route. Archive never purges history.
+- In the five-role workflow a terminal ID is unique within its bank, including archived records and pending reservations. Serial numbers remain unique across banks. The legacy workflow retains global TID uniqueness. Use the bank with the TID in reconciliation.

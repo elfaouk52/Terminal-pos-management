@@ -133,6 +133,7 @@ export async function handleState(event:any,store:Store,provider?:DirectoryProvi
   if(!['bankReview','financeReview','allocationReview','allocationReady','movementReview'].includes(entry.kind))return false;
   const request=state.requests?.find(item=>item.id===entry.requestId);
   const action=entry.kind==='allocationReview'&&request?.allocation?.stage==='requested'?'prepare':'review';
+  if(entry.roles.includes('Owner'))return !ownerSub||ownerSub===identity.id;
   return !users.some(user=>(user.sub!==identity.id||entry.kind==='allocationReady')
    &&canProcessRequest(user,action)
    &&entry.roles.some(role=>role===user.role||(role==='OperationsManagers'&&opsRoles.includes(user.role))));
