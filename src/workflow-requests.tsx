@@ -1,3 +1,4 @@
+import {isAssignable} from './organization';
 import ScrollableTable from './scrollable-table';
 import {approvalHash} from './workspace-routes';
 import {IncidentSummary} from './incident-fields';
@@ -64,6 +65,8 @@ export function AllocationRequestDialog({state,busy,save,error,onDismiss}: {
   const dialog=useRef<HTMLDialogElement>(null);
   const titleId=useId();
   const [rep,setRep]=useState('');
+  const [region,setRegion]=useState('');
+  const [supervisor,setSupervisor]=useState('');
   const [bank,setBank]=useState('');
   const [count,setCount]=useState('1');
   const [note,setNote]=useState('');
@@ -89,8 +92,16 @@ export function AllocationRequestDialog({state,busy,save,error,onDismiss}: {
         <label>{t('Bank')}<select autoFocus required value={bank} onChange={e=>setBank(e.target.value)}><option value="">{t('Select…')}</option>{state.banks.map(b=><option value={b} key={b}>{t(b)}</option>)}</select></label>
         <label>{t('Requested quantity')}<input type="number" required min="1" max="200" step="1" value={count} onChange={e=>setCount(e.target.value)}/></label>
       </div>
+      <div className="formgrid">
+        <label>{t('Region')}<select value={region} onChange={e=>{setRegion(e.target.value);setSupervisor('');setRep('')}}>
+          <option value="">{t('All')}</option>{state.regions.map(r=><option key={r} value={r}>{t(r)}</option>)}
+        </select></label>
+        <label>{t('Supervisor')}<select value={supervisor} onChange={e=>{setSupervisor(e.target.value);setRep('')}}>
+          <option value="">{t('All')}</option>{state.supervisors?.filter(p=>p.active!==false&&(!region||p.region===region)).map(p=><option key={p.id} value={p.id}>{p.name} · {p.code}</option>)}
+        </select></label>
+      </div>
       <label>{t('Representative')}<select required value={rep} onChange={e=>setRep(e.target.value)}>
-        <option value="">{t('Select…')}</option>{state.reps.map(person=><option value={person.id} key={person.id}>{t(person.name)} · {person.code}</option>)}
+        <option value="">{t('Select…')}</option>{state.reps.filter(p=>isAssignable(state,p)&&(!region||region===p.region)&&(!supervisor||supervisor===p.supervisorId)).map(person=><option value={person.id} key={person.id}>{t(person.name)} · {person.code}</option>)}
       </select></label>
       <label>{t('Note')}<input value={note} maxLength={1500} onChange={e=>setNote(e.target.value)}/></label>
       <div className="modalfoot">
@@ -196,7 +207,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
   const wholeBatch=request.flow==='bank';
   const bankDecision=wholeBatch&&mayDecideMovement(request,identity,state);
   const staged=!!a||wholeBatch;
-  const representative=state.reps.find(person=>person.id===a?.rep);
+  const representative=a?.destination??state.reps.find(person=>person.id===a?.rep);
   const showOps=mayReviewAllocation(request,identity);
   const decisionReason=request.decision?.reason;
   async function prepareRequest(){
@@ -215,6 +226,7 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
         <div><dt>{t('Account code')}</dt><dd><bdi className="mono">{request.actorCode||'—'}</bdi></dd></div>
         <div><dt>{t('Date')}</dt><dd><time dateTime={request.at}>{date(request.at)}</time></dd></div>
         {a&&<>
+          {a?.destination&&<div><dt>{t('Supervisor')}</dt><dd>{a.destination.supervisorName||'—'} · {t(a.destination.region)}</dd></div>}
           <div><dt>{t('Representative')}</dt><dd>{representative?t(representative.name):'—'}</dd></div>
           <div><dt>{t('Bank')}</dt><dd>{a.bank?t(a.bank):'—'}</dd></div>
           <div><dt>{t('Requested quantity')}</dt><dd>{a.count}</dd></div>
@@ -250,10 +262,10 @@ function RequestDetail({request,state,identity,busy,save,prepare,viewDevice,loca
         </div>
       </div>}
       {mayPrepareAllocation(request,identity)&&<>
-        {a?.stage==='requested'&&<label>{t('Decision note (required for rejection)')}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
+        {a&&<label>{t('Decision note (required for rejection)')}<textarea maxLength={1500} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
         <div className="batch-actions">
           <button disabled={busy} className="primary" onClick={()=>void prepareRequest()}>{t(a?.stage==='requested'?'Approve and open allocation':'Open allocation scan')}</button>
-          {a?.stage==='requested'&&<button className="danger-outline" disabled={busy||!reason.trim()} onClick={()=>void save({type:'rejectAllocationRequest',requestId:request.id,reason})}>{t('Reject')}</button>}
+          {a&&<button className="danger-outline" disabled={busy||!reason.trim()} onClick={()=>void save({type:'rejectAllocationRequest',requestId:request.id,reason})}>{t('Reject')}</button>}
         </div>
       </>}
        {mayCheckAllocation(request,identity)&&<div className="batch-actions">

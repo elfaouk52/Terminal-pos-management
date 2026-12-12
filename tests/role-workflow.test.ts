@@ -388,3 +388,72 @@ test('failed service closes the visit directly with a reason and final dispositi
    assert.equal(closed.notices?.length,sent.notices?.length);
  }
 });
+
+test('regional supervision blocks new custody without changing existing balances',()=>{
+ const add={type:'settings',kind:'supervisors',name:'Supervisor',region:'Central',code:'S1'};
+ assert.throws(()=>act(stock(),add,lead));
+ assert.throws(()=>act(stock(),add,{...operations,permissions:[]}));
+ let s=act(stock(),add,operations);
+ const supervisorId=s.supervisors![0].id;
+ assert.throws(()=>act(s,{...add,code:'s1'},owner),/already exists/);
+ const link={type:'settings',kind:'reps',...rep,editId:rep.id,supervisorId,city:'Riyadh',code:'R1',phone:'0500000000'};
+ assert.throws(()=>act(s,{...link,region:'Western'},owner),/same region/);
+ s=act(s,link,owner);
+ assert.throws(()=>act(s,{...add,editId:supervisorId,region:'Western'},owner),/linked/);
+ const request={type:'requestAllocation',rep:rep.id,bank:'SNB',count:1};
+ assert.equal(current(act(s,request,operations)).allocation?.destination?.supervisorName,'Supervisor');
+ const assign=(id:string)=>({type:'action',action:'assign',ids:[id],rep:rep.id,condition:good,note:'Handover'});
+ s=approve(act(s,assign(s.devices[0].id),officer));
+ s=act(s,assign(s.devices[1].id),officer);
+ const deactivate={type:'settings',kind:'staffActivity',personType:'supervisors',editId:supervisorId,active:false,reason:'Suspended'};
+ assert.throws(()=>act(s,{...deactivate,reason:''},operations),/reason/);
+ s=act(s,deactivate,operations);
+ assert.equal(s.orgHistory![0].actorId,operations.id);
+ assert.equal(s.devices[0].rep,rep.id);
+ assert.throws(()=>approve(s),/inactive/);
+ assert.throws(()=>act(s,request,operations),/inactive/);
+ s=reject(s);
+ s=approve(act(s,{type:'action',action:'warehouse',warehouse:'Main warehouse',ids:[s.devices[0].id],condition:good,note:'Returned'},operations));
+ assert.equal(s.devices[0].rep,'');
+ s=act(s,{...deactivate,active:true},owner);
+ assert.equal(current(act(s,request,operations)).status,'pending');
+});
+
+test('only owner reviews archive proposals from either department',()=>{
+ for(const maker of [operations,officer]){
+  let s=stock();
+  const archive={type:'action',action:'archive',ids:[s.devices[0].id],condition:good,note:'Duplicate entry'};
+  assert.throws(()=>act(s,archive,owner));
+  s=act(s,archive,maker);
+  assert.equal(visibleNotices(s,owner)[0].kind,'movementReview');
+  assert.throws(()=>approve(s,lead),/designated/);
+  assert.equal(visibleNotices(reject(s,owner),maker)[0].reason,'Discrepancy');
+  assert.ok(!s.devices[0].archived);
+  assert.equal(approve(s,owner).devices[0].archived,true);
+ }
+});
+
+test('TID uniqueness follows bank while serial reservations remain global',()=>{
+ const other={...intake,bank:'Al Rajhi',rows:[{...bankRows[0],serial:'B111'}],scans:['B111'],conditions:{}};
+ let s=act(state(),intake,officer);
+ assert.throws(()=>act(s,{...other,bank:'SNB'},lead),/reserved/);
+ assert.throws(()=>act(s,{...intake,bank:other.bank},lead),/reserved/);
+ s=approve(act(s,other,lead),officer);
+ s=act(s,{type:'approve',requestId:s.requests![1].id},lead);
+ assert.equal(s.devices.filter(d=>d.tid==='001').length,2);
+ assert.throws(()=>act(s,{...other,rows:[{...other.rows[0],serial:'B222'}],scans:['B222']},lead),/TID already exists/);
+});
+
+test('blocked allocation can be declined by its preparer with a recorded reason',()=>{
+ let s=act(stock(),{type:'requestAllocation',rep:rep.id,bank:'SNB',count:1},operations);
+ const requestId=current(s).id;
+ s=act(s,{type:'openAllocation',requestId},lead);
+ s=act(s,{type:'settings',kind:'staffActivity',personType:'reps',editId:rep.id,active:false,reason:'Left team'},owner);
+ const decline={type:'rejectAllocationRequest',requestId,reason:'Inactive rep'};
+ assert.throws(()=>act(s,decline,officer));
+ assert.throws(()=>act(s,{...decline,reason:''},lead));
+ const next=act(s,decline,lead);
+ assert.equal(current(next).status,'rejected');
+ assert.equal(visibleNotices(next,operations)[0].reason,decline.reason);
+ assert.deepEqual(next.devices,s.devices);
+});

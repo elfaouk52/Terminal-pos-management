@@ -7,7 +7,7 @@ import {downloadWorkbook} from './report-export';
 
 type Props={
   scans:string[];setScans:(v:string[])=>void;onChange:(v:string)=>void;
-  devices:{tid:string;serial:string}[];bank:string;onReading:(v:boolean)=>void;
+  devices:{tid:string;serial:string;bank?:string}[];bank:string;onReading:(v:boolean)=>void;
   charger?:{included:(serial:string)=>boolean;update:(serial:string,included:boolean)=>void};
   screen?:{value:(serial:string)=>string;update:(serial:string,value:string)=>void};
 };
@@ -26,13 +26,13 @@ const errors={
   format:'Use .xlsx, .csv or .tsv. Save old .xls files as .xlsx first.',empty:'No worksheets found.',
   read:'Unable to read this file. Save a fresh .xlsx copy.',
 };
-export default function BulkImport({scans,setScans,onChange,devices,onReading,charger,screen}:Props){
+export default function BulkImport({bank,scans,setScans,onChange,devices,onReading,charger,screen}:Props){
   const [fileError,setFileError]=useState(''),[fileName,setFileName]=useState(''),[sheet,setSheet]=useState('');
   const [reading,setReading]=useState(false),[entry,setEntry]=useState(''),[templateError,setTemplateError]=useState(false);
   const [matrix,setMatrix]=useState<string[][]>([]),[cellIssues,setCellIssues]=useState<ImportProblem[]>([]);
   const workbook=useRef<import('exceljs').Workbook|null>(null);
   const language=useLanguage();
-  const review=useMemo(()=>reviewImport(matrix,devices),[matrix,devices]);
+  const review=useMemo(()=>reviewImport(matrix,devices,bank),[matrix,devices,bank]);
   const issues=[...cellIssues,...review.issues];
   const invalid=new Set(issues.map(v=>v.line));
   const ready=review.rows.filter(r=>!invalid.has(r.line));
@@ -40,7 +40,7 @@ export default function BulkImport({scans,setScans,onChange,devices,onReading,ch
 
   function useMatrix(values:string[][],errors:ImportProblem[]=[]){
     setMatrix(values);setCellIssues(errors);setEntry('');
-    const {rows,issues}=reviewImport(values,devices);
+    const {rows,issues}=reviewImport(values,devices,bank);
     const quote=(v:string)=>'"'+v.replaceAll('"','""')+'"';
     onChange(errors.length||issues.length||!rows.length?'':[['TID','Serial','Model'],...rows.map(({row})=>[row.tid,row.serial,row.model])].map(r=>r.map(quote).join('\t')).join('\n'));
   }
